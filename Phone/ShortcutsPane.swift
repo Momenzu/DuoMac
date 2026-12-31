@@ -1,0 +1,85 @@
+import SwiftUI
+
+/// One large button per everyday action, so nothing needs two keys at once.
+struct ShortcutsPane: View {
+    @ObservedObject var app: Controller
+    let look: Look
+    /// Closed, only the most-used ones show, so they stay large.
+    let short: Bool
+
+    private struct Item: Identifiable {
+        let id: String
+        let image: String
+        let run: (Controller) -> Void
+    }
+
+    private static func key(_ name: String, _ image: String, _ key: String, _ mods: [String]) -> Item {
+        Item(id: name, image: image) { app in
+            app.press(key, mods: mods)
+            app.speak(name)
+        }
+    }
+
+    private static let items: [Item] = [
+        key("Copy", "doc.on.doc", "c", ["cmd"]),
+        key("Paste", "doc.on.clipboard", "v", ["cmd"]),
+        key("Cut", "scissors", "x", ["cmd"]),
+        key("Undo", "arrow.uturn.backward", "z", ["cmd"]),
+        Item(id: "Highlight", image: "highlighter") { $0.highlight() },
+        Item(id: "Drag", image: "hand.draw.fill") { $0.grab() },
+        Item(id: "Select word", image: "character.cursor.ibeam") { app in
+            app.click(count: 2)
+            app.speak("Select word")
+        },
+        key("Select all", "checklist.checked", "a", ["cmd"]),
+        key("Find", "magnifyingglass", "f", ["cmd"]),
+        key("Screenshot", "camera", "3", ["cmd", "shift"]),
+        Item(id: "Shot of area", image: "camera.viewfinder") { app in
+            app.press("4", mods: ["cmd", "shift"])
+            app.speak("Slide to one corner, choose Highlight, then tap the opposite corner")
+        },
+        key("Save", "square.and.arrow.down", "s", ["cmd"]),
+        key("Spotlight", "sparkle.magnifyingglass", "space", ["cmd"]),
+        key("Redo", "arrow.uturn.forward", "z", ["cmd", "shift"]),
+        key("New tab", "plus.rectangle", "t", ["cmd"]),
+        key("Close window", "xmark.rectangle", "w", ["cmd"])
+    ]
+
+    var body: some View {
+        GeometryReader { proxy in
+            let shown = Array(Self.items.prefix(short ? 12 : 16))
+            let columns = short ? 3 : 4
+            let rows = shown.count / columns
+            let gap = 6.0
+            let w = max(1, (proxy.size.width - gap * Double(columns - 1)) / Double(columns))
+            let h = max(1, (proxy.size.height - gap * Double(rows - 1)) / Double(rows))
+            VStack(spacing: gap) {
+                ForEach(0..<rows, id: \.self) { r in
+                    HStack(spacing: gap) {
+                        ForEach(shown[(r * columns)..<((r + 1) * columns)]) { item in button(item, w, h) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func button(_ item: Item, _ w: Double, _ h: Double) -> some View {
+        let on = app.dragging && item.id == (app.carrying ? "Drag" : "Highlight")
+        let name = !on ? item.id : app.carrying ? "Drop" : "Stop highlight"
+        return Button { item.run(app) } label: {
+            VStack(spacing: 2) {
+                if h > 58 { Image(systemName: item.image).font(.system(size: min(30, h * 0.34), weight: .bold)) }
+                Text(name)
+                    .font(.system(size: 24, weight: .bold))
+                    .lineLimit(h > 80 ? 2 : 1).minimumScaleFactor(0.5)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 4)
+            .frame(width: w, height: h)
+            .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 12))
+            .foregroundStyle(on ? look.onAccent : look.ink)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+    }
+}

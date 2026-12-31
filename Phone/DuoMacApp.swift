@@ -1,0 +1,172 @@
+import SwiftUI
+
+@main
+struct DuoMacApp: App {
+    @StateObject private var app = Controller()
+    @Environment(\.scenePhase) private var phase
+
+    var body: some Scene {
+        WindowGroup {
+            RootView(app: app, link: app.link, prefs: app.prefs)
+                .onOpenURL { app.offer(link: $0.absoluteString) }
+                .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+                .onChange(of: phase) { _, now in
+                    if now == .active { app.wake() }
+                    if now == .background { app.sleep() }
+                }
+        }
+    }
+}
+
+struct RootView: View {
+    @ObservedObject var app: Controller
+    @ObservedObject var link: MacLink
+    @ObservedObject var prefs: Prefs
+
+    var body: some View {
+        let look = prefs.look
+        Group {
+            if link.pairing == nil && !app.demo {
+                PairView(app: app, look: look)
+            } else {
+                Stage(app: app, link: link, prefs: prefs, look: look)
+            }
+        }
+        .background(look.back.ignoresSafeArea())
+        .foregroundStyle(look.ink)
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+        .defersSystemGestures(on: .all)     // so a slide near the edge moves the pointer, not the phone
+        .alert("Pair with this Mac?", isPresented: Binding(
+            get: { app.offered != nil }, set: { if !$0 { app.offered = nil } })) {
+            Button("Pair") { app.acceptOffer() }
+            Button("Cancel", role: .cancel) { app.offered = nil }
+        } message: {
+            Text("\(app.offered?.name ?? "Mac"). Only continue if you just made this code on your own Mac.")
+        }
+    }
+}
+
+struct PairView: View {
+    @ObservedObject var app: Controller
+    let look: Look
+    @State private var problem: String?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                Text("Pair your Mac").font(.system(size: 44, weight: .heavy))
+                Text("1. Open DuoMac Helper on your Mac.\n2. Choose Copy pairing code there.\n3. Tap the button below. Copying on your Mac also copies to your Duo when both use the same Apple Account.")
+                Button {
+                    if !app.offer(link: UIPasteboard.general.string ?? "") {
+                        problem = "There's no pairing code on the clipboard. Copy it on your Mac, then try again."
+                        app.speak(problem ?? "")
+                    }
+                } label: { BigLabel("Paste pairing code", look: look, filled: true) }
+                if let problem { Text(problem).bold() }
+                Text("Or point the Camera app at the square code on your Mac's screen.")
+                #if targetEnvironment(simulator)
+                Button { app.demo = true } label: { BigLabel("Try the layouts", look: look) }
+                #endif
+            }
+            .font(.system(size: 28))
+            .padding(28)
+        }
+    }
+}
+
+/// Rearranges itself as the Duo is folded, opened flat, held like a book or closed.
+/// Nothing is drawn across the crease.
+struct Stage: View {
+    @ObservedObject var app: Controller
+    @ObservedObject var link: MacLink
+    @ObservedObject var prefs: Prefs
+    let look: Look
+
+    var body: some View {
+        GeometryReader { outer in
+            let i = outer.safeAreaInsets
+            let edges = Pose.Edges(top: i.top, left: i.leading, bottom: i.bottom, right: i.trailing)
+            stage(edges)
+        }
+    }
+
+    private func stage(_ edges: Pose.Edges) -> some View {
+        GeometryReader { proxy in
+            let pose = Pose.layout(size: proxy.size, edges: edges, fold: Self.fold(proxy),
+                                   openControls: prefs.openControls, closedControls: prefs.closedControls)
+            ZStack(alignment: .topLeading) {
+                // One screen view for every pose, so the picture never restarts when you fold.
+                ScreenPane(app: app, link: link, prefs: prefs, look: look, inset: pose.textInset, pose: pose.kind)
+                    .place(pose.screen)
+                if let r = pose.controls {
+                    ControlPane(app: app, voice: app.voice, prefs: prefs, look: look,
+                                folded: pose.kind == .laptop || pose.kind == .book,
+                                closed: pose.kind == .closedWithControls)
+                        .place(r)
+                }
+                if let r = pose.bar {
+                    QuickBar(app: app, voice: app.voice, look: look, vertical: r.height > r.width)
+                        .place(r)
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: pose)
+            .onChange(of: pose.kind, initial: true) { _, kind in app.pose = kind }
+        }
+        .ignoresSafeArea()
+    }
+
+    private static func fold(_ proxy: GeometryProxy) -> CGRect? {
+        guard #available(iOS 27.1, *) else { return nil }
+        return proxy.reservedRegions(kind: .division).first?.frame
+    }
+}
+
+private extension View {
+    func place(_ r: CGRect) -> some View {
+        frame(width: max(0, r.width), height: max(0, r.height)).offset(x: r.minX, y: r.minY)
+    }
+}
+
+/// Big buttons for when the Mac fills the display.
+struct QuickBar: View {
+    @ObservedObject var app: Controller
+    @ObservedObject var voice: VoiceEngine
+    let look: Look
+    let vertical: Bool
+
+    var body: some View {
+        // Two by four, so the buttons stay large.
+        let outer = vertical ? AnyLayout(HStackLayout(spacing: 6)) : AnyLayout(VStackLayout(spacing: 6))
+        let inner = vertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        outer {
+            inner {
+                button("Click", "cursorarrow.click") { app.click() }
+                button("Right click", "contextualmenu.and.cursorarrow") { app.rightClick() }
+                button(app.dragging ? "Drop" : "Drag", app.dragging ? "arrow.down.to.line" : "hand.draw.fill",
+                       on: app.dragging) { app.grab() }
+                button(voice.listening ? "Stop listening" : "Talk", "mic.fill", on: voice.listening) { app.toggleListening() }
+            }
+            inner {
+                button("Zoom out", "minus.magnifyingglass") { app.zoom(false) }
+                button("Zoom in", "plus.magnifyingglass") { app.zoom(true) }
+                button("Shortcuts", "command") { app.prefs.pane = "cuts"; app.showControls(true) }
+                button("Show keyboard", "keyboard") {
+                    if app.prefs.pane == "cuts" || app.prefs.pane == "talk" { app.prefs.pane = "keys" }
+                    app.showControls(true)
+                }
+            }
+        }
+        .padding(6)
+    }
+
+    private func button(_ name: String, _ image: String, on: Bool = false, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            Image(systemName: image).font(.system(size: 34, weight: .bold))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 14))
+                .foregroundStyle(on ? look.onAccent : look.ink)
+        }
+        .accessibilityLabel(name)
+    }
+}

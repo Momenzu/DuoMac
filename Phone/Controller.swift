@@ -1,0 +1,414 @@
+import SwiftUI
+import AVFoundation
+
+/// Joins everything up: the Mac, voice, head pointing, speech and hover-to-click.
+/// Runs on the main queue.
+final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    let link = MacLink()
+    let voice = VoiceEngine()
+    let head = HeadPointer()
+    let prefs = Prefs()
+
+    /// Simulator only: shows the layouts without a Mac.
+    @Published var demo = false
+    @Published var offered: Pairing?
+    @Published var pointer = CGPoint(x: 0.5, y: 0.5)
+    @Published var caption = "Connecting to your Mac"
+    @Published var heard = ""
+    @Published var mods: Set<String> = []
+    @Published var dictating = false
+    @Published var dragging = false
+    /// True for dragging, false for highlighting. Only the wording differs.
+    @Published var carrying = false
+    @Published var headOn = false
+    @Published var dwellProgress = 0.0
+    @Published var teaching: String?
+    @Published var teachCount = 0
+
+    var pose = Pose.Kind.laptop
+
+    private let speaker = AVSpeechSynthesizer()
+    private var ticker: Timer?
+    private var armed = false
+    private var dropping = 0
+    private var needsReading = false
+    private var restPoint = CGPoint.zero
+    private var restSince = Date()
+    private var typed: [Int] = []
+    private var lastPrint: VoicePrint?
+    private var lastWasTaught = false
+    private var teachQueue: [String] = []
+
+    override init() {
+        super.init()
+        speaker.delegate = self
+        link.onMessage = { [weak self] in self?.receive($0) }
+        voice.onUtterance = { [weak self] in self?.utterance($0) }
+        voice.onProblem = { [weak self] in self?.speak($0) }
+        head.onMove = { [weak self] dx, dy in self?.move(dx, dy) }
+        head.onProblem = { [weak self] in self?.speak($0); self?.setHead(false) }
+        applyPrefs()
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
+    }
+
+    func applyPrefs() {
+        voice.pause = prefs.pause
+        voice.strictness = Float(prefs.strictness)
+        head.speed = prefs.headSpeed
+        head.flipX = prefs.headFlipX
+        head.flipY = prefs.headFlipY
+        if link.sharp != prefs.sharp {
+            link.sharp = prefs.sharp
+            var m = ClientMessage(.quality)
+            m.sharp = prefs.sharp
+            link.send(m)
+        }
+    }
+
+    func wake() { link.connect() }
+
+    func sleep() {
+        setHead(false)
+        voice.stop()
+        dragging = false
+        link.disconnect()
+    }
+
+    // MARK: Pairing
+
+    @discardableResult
+    func offer(link text: String) -> Bool {
+        guard let p = Pairing(link: text) else { return false }
+        offered = p
+        return true
+    }
+
+    func acceptOffer() {
+        if let offered { link.setPairing(offered) }
+        offered = nil
+    }
+
+    // MARK: Pointer and keys
+
+    func move(_ dx: Double, _ dy: Double) {
+        if demo {
+            pointer = CGPoint(x: min(1, max(0, pointer.x + dx / 1500)), y: min(1, max(0, pointer.y + dy / 950)))
+        }
+        var m = ClientMessage(.move)
+        m.dx = dx
+        m.dy = dy
+        link.send(m)
+        pointerMoved()
+    }
+
+    func point(at p: CGPoint, click: Bool, right: Bool = false) {
+        if dragging, click { drop(at: p); return }
+        var m = ClientMessage(.point)
+        m.dx = p.x
+        m.dy = p.y
+        link.send(m)
+        guard click else { pointerMoved(); return }
+        // Let the Mac finish moving the pointer, so the click lands in the new place.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            if right { self.rightClick() } else { self.click() }
+        }
+    }
+
+    /// Says so aloud, because the menu that opens can be off to one side.
+    func rightClick() {
+        if dragging { letGo(); return }
+        click(right: true)
+        speak("Right click")
+    }
+
+    private func pointerMoved() {
+        armed = true
+        needsReading = true
+    }
+
+    func click(count: Int = 1, right: Bool = false) {
+        if dragging { letGo(); return }
+        armed = false
+        dwellProgress = 0
+        var m = ClientMessage(.click)
+        m.count = count
+        m.right = right
+        link.send(m)
+    }
+
+    func hold(_ down: Bool) {
+        dragging = down
+        armed = false
+        var m = ClientMessage(.button)
+        m.down = down
+        link.send(m)
+    }
+
+    /// Dragging and highlighting are the same to the Mac: the button stays down while you move.
+    /// Slide or tap to move. Nothing has to be held on the phone.
+    func highlight() {
+        if dragging { letGo(); return }
+        carrying = false
+        hold(true)
+        speak("Highlighting. Tap where it should end")
+    }
+
+    func grab() {
+        if dragging { letGo(); return }
+        carrying = true
+        hold(true)
+        speak("Dragging. Slide it, then tap Drop. Or tap where it should go")
+    }
+
+    func letGo() {
+        guard dragging else { return }
+        hold(false)
+        speak(carrying ? "Dropped" : "Highlighted")
+    }
+
+    /// Travels there in small steps and pauses before letting go, as a hand would.
+    /// Mac apps often ignore something that jumps straight to its destination.
+    private func drop(at end: CGPoint) {
+        let start = pointer, steps = 12
+        dropping += 1
+        let mine = dropping
+        for i in 1...steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025 * Double(i)) {
+                guard self.dragging, self.dropping == mine else { return }
+                let t = Double(i) / Double(steps)
+                var m = ClientMessage(.point)
+                m.dx = start.x + (end.x - start.x) * t
+                m.dy = start.y + (end.y - start.y) * t
+                self.link.send(m)
+            }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.025 * Double(steps) + 0.3) {
+            if self.dropping == mine { self.letGo() }
+        }
+    }
+
+    func scroll(_ dx: Double, _ dy: Double) {
+        var m = ClientMessage(.scroll)
+        m.dx = dx
+        m.dy = dy
+        link.send(m)
+    }
+
+    func press(_ key: String, mods extra: [String]? = nil) {
+        var m = ClientMessage(.key)
+        m.key = key
+        m.mods = extra ?? Array(mods)
+        link.send(m)
+        typed = []
+        if extra == nil { mods = [] }
+        if prefs.speakKeys { speak(key) }
+    }
+
+    func toggle(mod: String) {
+        if mods.contains(mod) { mods.remove(mod) } else { mods.insert(mod) }
+    }
+
+    func type(_ text: String) {
+        var m = ClientMessage(.text)
+        m.text = text
+        link.send(m)
+        typed.append(text.count)
+    }
+
+    func zoom(_ bigger: Bool) {
+        prefs.zoom = min(12, max(1, prefs.zoom * (bigger ? 1.4 : 1 / 1.4)))
+    }
+
+    /// Folded halfway, the controls always have their own half, so there is nothing to hide.
+    func showControls(_ on: Bool) {
+        switch pose {
+        case .open, .openWithControls: prefs.openControls = on
+        case .closed, .closedWithControls: prefs.closedControls = on
+        case .laptop, .book: speak("Open the Duo flat for full screen")
+        }
+    }
+
+    func readHere() { link.send(ClientMessage(.describe)) }
+
+    /// Hover-to-click: after a move, resting in one place long enough clicks once.
+    private func tick() {
+        let drift = hypot(pointer.x - restPoint.x, pointer.y - restPoint.y)
+        if drift > 0.008 {
+            restPoint = pointer
+            restSince = Date()
+        }
+        let still = Date().timeIntervalSince(restSince)
+        if needsReading, still > 0.45, !voice.hearing {
+            needsReading = false
+            if prefs.readPointer { readHere() }
+        }
+        let active = prefs.dwell && armed && !dragging && link.phase == .connected
+        let progress = active ? min(1, max(0, still - 0.3) / max(0.3, prefs.dwellTime)) : 0
+        if abs(progress - dwellProgress) > 0.001 { dwellProgress = progress }
+        if progress >= 1 { click() }
+    }
+
+    func setHead(_ on: Bool) {
+        guard on != headOn else { return }
+        headOn = on
+        if on {
+            speak("Look at the middle of the screen")
+            head.start()
+        } else {
+            head.stop()
+        }
+    }
+
+    // MARK: From the Mac
+
+    private func receive(_ m: ServerMessage) {
+        switch m.kind {
+        case .cursor:
+            pointer = CGPoint(x: m.x ?? 0.5, y: m.y ?? 0.5)
+        case .status:
+            if m.canCapture == false {
+                speak("Your Mac needs permission to show its screen. Open DuoMac Helper on the Mac.")
+            } else if m.canControl == false {
+                speak("Your Mac needs permission to be controlled. Open DuoMac Helper on the Mac.")
+            } else {
+                caption = "Connected to \(m.text ?? "your Mac")"
+            }
+        case .spoken, .result:
+            speak(m.text ?? "")
+        }
+    }
+
+    // MARK: Speaking
+
+    func speak(_ text: String) {
+        guard !text.isEmpty else { return }
+        caption = text
+        voice.muted = true     // so it doesn't listen to itself
+        speaker.stopSpeaking(at: .immediate)
+        let u = AVSpeechUtterance(string: text)
+        u.rate = Float(prefs.speechRate)
+        speaker.speak(u)
+    }
+
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { unmute() }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { unmute() }
+
+    private func unmute() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            if !self.speaker.isSpeaking { self.voice.muted = false }
+        }
+    }
+
+    // MARK: Listening
+
+    func toggleListening() {
+        if voice.listening { voice.stop(); speak("Stopped listening") }
+        else { voice.start(); speak("Listening") }
+    }
+
+    private func utterance(_ u: VoiceEngine.Utterance) {
+        if let phrase = teaching { learn(u.print, phrase); return }
+        lastPrint = u.print
+        lastWasTaught = u.taught != nil
+        if let taught = u.taught {
+            heard = taught
+            run(taught, dictating: false)
+            return
+        }
+        guard !u.text.isEmpty else { return }
+        heard = u.text
+        run(voice.corrections.apply(u.text), dictating: dictating)
+    }
+
+    func run(_ phrase: String, dictating asText: Bool) {
+        var c = VoiceCommand.parse(phrase, dictating: asText)
+        if case .unknown = c, let near = VoiceCommand.rescue(phrase) {
+            c = VoiceCommand.parse(near, dictating: false)
+        }
+        switch c {
+        case .click(let n, let right): if right { rightClick() } else { click(count: n) }
+        case .press(let name): sendText(.press, name)
+        case .open(let name): sendText(.open, name)
+        case .key(let k, let m): press(k, mods: m)
+        case .type(let t): type(t + " ")
+        case .scroll(let dx, let dy): scroll(dx, dy)
+        case .move(let dx, let dy): move(dx, dy)
+        case .zoom(let bigger): zoom(bigger)
+        case .describe: readHere()
+        case .controls(let on): showControls(on)
+        case .dictation(let on):
+            dictating = on
+            voice.dictating = on
+            speak(on ? "Typing what you say. Say stop typing when you're done." : "Commands")
+        case .scratch:
+            var m = ClientMessage(.erase)
+            m.count = typed.popLast() ?? 0
+            link.send(m)
+        case .drag(let on):
+            if !on { letGo() }
+            else if !dragging { phrase.lowercased().contains("highlight") ? highlight() : grab() }
+        case .stopListening: voice.stop(); speak("Stopped listening")
+        case .help:
+            speak("Say click, then the name of a button. Open, then an app. Scroll down. Zoom in. Read this. Or start typing.")
+        case .unknown(let t): speak("I heard \(t)")
+        }
+    }
+
+    private func sendText(_ kind: ClientMessage.Kind, _ text: String) {
+        var m = ClientMessage(kind)
+        m.text = text
+        link.send(m)
+    }
+
+    /// "It heard this, I meant that." Also keeps the sound as an example of that command.
+    func correct(to raw: String) {
+        let meant = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isCommand = VoiceCommand.fixedPhrases.contains(meant) || voice.book.count(meant) > 0
+        if isCommand, let p = lastPrint { voice.add(p, to: meant) }
+        // Never redefine a real command: "click" must go on meaning click.
+        if lastWasTaught || VoiceCommand.fixedPhrases.contains(Similarity.normalize(heard)) {
+            speak(isCommand ? "Saved. Teach me \(meant) a few more times so I don't mix them up"
+                            : "Teach me that one in settings, so I can tell them apart")
+            return
+        }
+        voice.learn(heard: heard, meant: meant)
+        speak("Got it. Next time I'll know that means \(meant)")
+    }
+
+    // MARK: Teaching
+
+    func teach(_ phrases: [String]) {
+        teachQueue = phrases
+        if !voice.listening { voice.start() }
+        nextLesson()
+    }
+
+    func stopTeaching() {
+        teachQueue = []
+        teaching = nil
+        voice.teaching = false
+    }
+
+    func skipLesson() { nextLesson() }
+
+    private func nextLesson() {
+        guard !teachQueue.isEmpty else {
+            let was = teaching != nil
+            stopTeaching()
+            if was { speak("All done. I'll recognise those the way you say them.") }
+            return
+        }
+        let phrase = teachQueue.removeFirst()
+        teaching = phrase
+        teachCount = 0
+        voice.teaching = true
+        speak("Say \(phrase), your way")
+    }
+
+    private func learn(_ print: VoicePrint?, _ phrase: String) {
+        guard let print else { speak("I missed that. Try again"); return }
+        voice.add(print, to: phrase)
+        teachCount += 1
+        if teachCount >= VoiceBook.examplesWanted { nextLesson() } else { speak("Again") }
+    }
+}

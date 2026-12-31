@@ -1,0 +1,167 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @ObservedObject var app: Controller
+    @ObservedObject var voice: VoiceEngine
+    @ObservedObject var prefs: Prefs
+    let look: Look
+    @Environment(\.dismiss) private var dismiss
+    @State private var unpairing = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 26) {
+                    NavigationLink { TeachView(app: app, voice: voice, look: look) } label: {
+                        BigLabel("Teach it my voice", look: look, filled: true)
+                    }
+                    title("Seeing")
+                    ForEach(Look.all.indices, id: \.self) { i in
+                        Button { prefs.lookIndex = i } label: {
+                            BigLabel(Look.all[i].0, look: look, filled: prefs.lookIndex == i)
+                        }
+                        .accessibilityAddTraits(prefs.lookIndex == i ? .isSelected : [])
+                    }
+                    dial("Magnification", $prefs.zoom, 1...12, 0.5, "%.1f times")
+                    Toggle("Always fill the screen. Turn off to see the whole Mac at once", isOn: $prefs.fillScreen)
+                    dial("Pointer ring size", $prefs.ring, 40...220, 10, "%.0f")
+                    Toggle("Read out what I point at", isOn: $prefs.readPointer)
+                    dial("Speaking speed", $prefs.speechRate, 0.3...0.65, 0.05, "%.2f")
+                    title("Pointing")
+                    Toggle("Click when the pointer rests", isOn: $prefs.dwell)
+                    dial("Rest time before clicking", $prefs.dwellTime, 0.4...5, 0.2, "%.1f seconds")
+                    dial("Trackpad speed", $prefs.pointerSpeed, 0.5...6, 0.25, "%.2f")
+                    dial("Head pointer speed", $prefs.headSpeed, 0.2...4, 0.2, "%.1f")
+                    Toggle("Head pointer: swap left and right", isOn: $prefs.headFlipX)
+                    Toggle("Head pointer: swap up and down", isOn: $prefs.headFlipY)
+                    Toggle("Say each key as I type", isOn: $prefs.speakKeys)
+                    title("Listening")
+                    dial("How long I can pause", $prefs.pause, 0.6...6, 0.2, "%.1f seconds")
+                    dial("How sure it must be of my taught phrases", $prefs.strictness, 0...1, 0.1, "%.1f")
+                    title("Connection")
+                    Toggle("Sharpest picture. Turn off on slow internet", isOn: $prefs.sharp)
+                    Button { unpairing = true } label: { BigLabel("Unpair this Mac", look: look) }
+                }
+                .font(.system(size: 26, weight: .semibold))
+                .padding(22)
+            }
+            .background(look.back).foregroundStyle(look.ink).tint(look.accent)
+            .toolbar { Button("Done") { dismiss() }.font(.system(size: 28, weight: .bold)) }
+            .confirmationDialog("Unpair this Mac?", isPresented: $unpairing) {
+                Button("Unpair", role: .destructive) { dismiss(); app.link.setPairing(nil) }
+            }
+        }
+        .onDisappear { app.stopTeaching(); app.applyPrefs() }
+    }
+
+    private func title(_ t: String) -> some View {
+        Text(t).font(.system(size: 36, weight: .heavy)).accessibilityAddTraits(.isHeader)
+    }
+
+    /// Big minus and plus buttons, because small sliders need fine movement.
+    private func dial(_ name: String, _ v: Binding<Double>, _ range: ClosedRange<Double>,
+                      _ step: Double, _ format: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("\(name): \(String(format: format, v.wrappedValue))")
+            HStack(spacing: 12) {
+                Button { v.wrappedValue = max(range.lowerBound, v.wrappedValue - step) } label: { BigLabel("−", look: look) }
+                    .accessibilityLabel("\(name), less")
+                Button { v.wrappedValue = min(range.upperBound, v.wrappedValue + step) } label: { BigLabel("+", look: look) }
+                    .accessibilityLabel("\(name), more")
+            }
+        }
+    }
+}
+
+struct TeachView: View {
+    @ObservedObject var app: Controller
+    @ObservedObject var voice: VoiceEngine
+    let look: Look
+    @State private var custom = ""
+
+    private var phrases: [String] {
+        VoiceCommand.fixedPhrases + voice.book.phrases.filter { !VoiceCommand.fixedPhrases.contains($0) }
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                if let now = app.teaching {
+                    Text("Say").font(.system(size: 30))
+                    Text(now).font(.system(size: 60, weight: .heavy)).minimumScaleFactor(0.5)
+                    Text("\(app.teachCount) of \(VoiceBook.examplesWanted)").font(.system(size: 36, weight: .bold))
+                    Button { app.skipLesson() } label: { BigLabel("Skip", look: look) }
+                    Button { app.stopTeaching() } label: { BigLabel("Stop for now", look: look, filled: true) }
+                } else {
+                    Text("Say each one however it comes out. Any sound works if you make it the same way each time. You can stop whenever you like and carry on later.")
+                    Button {
+                        app.teach(phrases.filter { voice.book.count($0) < VoiceBook.examplesWanted })
+                    } label: { BigLabel("Teach the rest, hands-free", look: look, filled: true) }
+
+                    TextField("Your own command, such as open Safari", text: $custom)
+                        .font(.system(size: 26)).padding(14)
+                        .background(look.key, in: RoundedRectangle(cornerRadius: 12))
+                    Button {
+                        let c = custom.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+                        custom = ""
+                        if !c.isEmpty { app.teach([c]) }
+                    } label: { BigLabel("Teach this one", look: look) }
+
+                    ForEach(phrases, id: \.self) { p in
+                        Button { app.teach([p]) } label: {
+                            BigLabel("\(p): \(voice.book.count(p)) taught", look: look,
+                                     filled: voice.book.count(p) >= VoiceBook.examplesWanted)
+                        }
+                        .contextMenu { Button("Forget my examples", role: .destructive) { voice.forget(p) } }
+                    }
+                    if !voice.corrections.pairs.isEmpty {
+                        Text("What I've learned from your fixes").font(.system(size: 30, weight: .heavy))
+                        ForEach(voice.corrections.pairs.keys.sorted(), id: \.self) { h in
+                            Button { voice.unlearn(h) } label: {
+                                BigLabel("\(h) means \(voice.corrections.pairs[h] ?? ""). Tap to forget", look: look)
+                            }
+                        }
+                    }
+                }
+            }
+            .font(.system(size: 26, weight: .semibold))
+            .padding(22)
+        }
+        .background(look.back).foregroundStyle(look.ink)
+        .onDisappear { app.stopTeaching() }
+    }
+}
+
+struct FixView: View {
+    @ObservedObject var app: Controller
+    @ObservedObject var voice: VoiceEngine
+    let look: Look
+    @Environment(\.dismiss) private var dismiss
+    @State private var meant = ""
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("I heard: \(app.heard)").font(.system(size: 34, weight: .heavy))
+                Text("What did you mean?")
+                TextField("Type it here", text: $meant)
+                    .padding(14).background(look.key, in: RoundedRectangle(cornerRadius: 12))
+                Button { choose(meant) } label: { BigLabel("Remember this", look: look, filled: true) }
+                    .disabled(meant.trimmingCharacters(in: .whitespaces).isEmpty)
+                ForEach(VoiceCommand.fixedPhrases, id: \.self) { p in
+                    Button { choose(p) } label: { BigLabel(p, look: look) }
+                }
+                Button { dismiss() } label: { BigLabel("Cancel", look: look) }
+            }
+            .font(.system(size: 28, weight: .semibold))
+            .padding(22)
+        }
+        .background(look.back).foregroundStyle(look.ink)
+        .onDisappear { voice.start() }
+    }
+
+    private func choose(_ text: String) {
+        app.correct(to: text)
+        dismiss()
+    }
+}
