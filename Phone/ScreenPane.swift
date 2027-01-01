@@ -43,7 +43,7 @@ struct ScreenPane: View {
                                   y: corner.y + app.pointer.y * content.height)
                         .allowsHitTesting(false)
                 } else {
-                    Text(link.phase == .connected ? "Waiting for the picture" : "Connecting to your Mac")
+                    Text(waiting)
                         .font(.system(size: 34, weight: .heavy))
                         .multilineTextAlignment(.center)
                         .frame(width: view.width, height: view.height)
@@ -82,7 +82,7 @@ struct ScreenPane: View {
                     prefs.zoom = min(12, max(1, start * Double(g.magnification)))
                 })
             .accessibilityElement()
-            .accessibilityLabel("Mac screen. \(app.caption)")
+            .accessibilityLabel(showing ? "Mac screen. \(app.caption)" : waiting)
         }
         .overlay(alignment: .top) { caption }
         .onChange(of: touching) { _, on in if on { held = false } }
@@ -91,7 +91,16 @@ struct ScreenPane: View {
         .onChange(of: pose) { dragged = .zero; zoomStart = nil }
     }
 
+    private var waiting: String {
+        switch link.phase {
+        case .connected: return "Waiting for the picture"
+        case .taken: return "Your Mac is in use on another device. Tap to use it here"
+        default: return "Connecting to your Mac"
+        }
+    }
+
     private func press(at p: CGPoint, corner: CGPoint, content: CGSize, right: Bool) {
+        if link.phase == .taken, !app.demo { link.connect(); return }
         guard showing, content.width > 0, content.height > 0 else { return }
         let x = (p.x - corner.x) / content.width, y = (p.y - corner.y) / content.height
         if (0...1).contains(x), (0...1).contains(y) { app.point(at: CGPoint(x: x, y: y), click: true, right: right) }

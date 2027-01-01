@@ -9,12 +9,14 @@ struct ControlPane: View {
     /// Half-folded. Otherwise the Mac's picture is the trackpad, and the keys get that room.
     let folded: Bool
     let closed: Bool
+    let big: Bool
     @State private var settings = false
     @State private var fixing = false
 
     var body: some View {
         GeometryReader { proxy in
-            if proxy.size.width > 560 {
+            // An upright iPad has height to spare, so its buttons go on top and the keys get the full width.
+            if proxy.size.width > 560 && !(big && proxy.size.height > proxy.size.width * 0.5) {
                 HStack(spacing: 6) {
                     if folded {
                         VStack(spacing: 6) { panels; extras }.frame(width: 96)
@@ -24,13 +26,13 @@ struct ControlPane: View {
                             VStack(spacing: 6) { panels }
                             VStack(spacing: 6) { extras }
                         }
-                        .frame(width: 156)
+                        .frame(width: big ? 200 : 156)
                     }
                     pane
                 }
             } else {
                 VStack(spacing: 6) {
-                    HStack(spacing: 6) { panels; extras }.frame(height: 56)
+                    HStack(spacing: 6) { panels; extras }.frame(height: big ? 92 : 56)
                     pane
                 }
             }
@@ -74,7 +76,7 @@ struct ControlPane: View {
     }
 
     private func icon(_ name: String, _ on: Bool) -> some View {
-        Image(systemName: name).font(.system(size: 30, weight: .bold))
+        Image(systemName: name).font(.system(size: big ? 48 : 30, weight: .bold))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 12))
             .foregroundStyle(on ? look.onAccent : look.ink)

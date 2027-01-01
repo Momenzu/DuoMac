@@ -30,7 +30,7 @@ struct ClientMessage: Codable {
 }
 
 struct ServerMessage: Codable {
-    enum Kind: String, Codable { case status, cursor, spoken, result }
+    enum Kind: String, Codable { case status, cursor, spoken, result, taken }
     var kind: Kind
     var x: Double?          // pointer position, 0...1 across the screen
     var y: Double?

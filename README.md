@@ -1,6 +1,6 @@
 # DuoMac
 
-Control your Mac from your iPhone by voice, by light touch, by resting the pointer, or by turning your head. Free, with no account and no tracking.
+Control your Mac from your iPhone or iPad by voice, by light touch, by resting the pointer, or by turning your head. Free, with no account and no tracking.
 
 **This is an early version.** It can see and control your whole Mac, one person has tested it, and nobody has independently reviewed its security. Please read "Before you start".
 
@@ -32,10 +32,10 @@ So I made DuoMac with help from AI. I'm sharing it for anyone who has the same t
 ## What you need
 
 - A Mac with Apple silicon that can run Xcode 27.1 or later
-- An iPhone with iOS 26 or later. It was designed for iPhone Duo, and has only been tested on one.
+- An iPhone or iPad with iOS 26 or iPadOS 26 or later. It was designed for iPhone Duo, and that's the only real device it has been tested on. iPad has only been tried in Apple's simulator.
 - A free Apple Account
 
-**The 7-day limit:** with a free Apple Account, Apple makes the phone app stop opening after 7 days. Connect your iPhone and do Part 3 again. Your voice training stays if you don't delete the app. A paid Apple developer account avoids this.
+**The 7-day limit:** with a free Apple Account, Apple makes the phone app stop opening after 7 days. Connect your iPhone or iPad and do Part 3 again. Your voice training stays if you don't delete the app. A paid Apple developer account avoids this.
 
 This part is hard if typing hurts. If you can, ask someone to do the setup with you.
 
@@ -63,7 +63,9 @@ This part is hard if typing hurts. If you can, ask someone to do the setup with 
    - macOS 26 or earlier: Accessibility
 7. Quit the helper and open it again.
 
-### Part 3: iPhone app
+### Part 3: iPhone or iPad app
+
+These steps say iPhone. They're the same on an iPad.
 
 1. Connect your iPhone with a cable. Unlock it and choose Trust.
 2. On the iPhone, open Settings, then Privacy & Security, then Developer Mode. Turn it on. The phone restarts.
@@ -76,6 +78,8 @@ This part is hard if typing hurts. If you can, ask someone to do the setup with 
 1. Keep both on the same Wi-Fi.
 2. On the Mac, choose Copy pairing code.
 3. On the iPhone, choose Paste pairing code, then Pair. If that doesn't work, point the Camera app at the square code on the Mac.
+
+You can pair an iPhone and an iPad with the same code. Only one controls the Mac at a time. Whichever you opened last takes over, and you can tap the other's screen to switch back.
 
 ## Teach it your voice
 
@@ -108,7 +112,7 @@ It asks for each command five times. Say it however it comes out. Any sound work
 
 ## Away from home
 
-Install Tailscale on the Mac and the iPhone, sign in to both with the same account, then pair again. This hasn't been tested yet. Don't open a port on your router.
+Install Tailscale on the Mac and your iPhone or iPad, sign in to both with the same account, then pair again. This hasn't been tested yet. Don't open a port on your router.
 
 ## Help and license
 

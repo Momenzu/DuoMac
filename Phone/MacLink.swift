@@ -5,7 +5,7 @@ import CoreMedia
 
 /// The encrypted connection to the Mac: sends input, receives video and messages.
 final class MacLink: ObservableObject {
-    enum Phase { case idle, connecting, connected }
+    enum Phase { case idle, connecting, connected, taken }
 
     @Published private(set) var phase = Phase.idle
     @Published private(set) var pairing: Pairing?
@@ -147,6 +147,11 @@ final class MacLink: ObservableObject {
         case .videoFrame: showFrame(body)
         case .server:
             if let m = try? JSONDecoder().decode(ServerMessage.self, from: body) {
+                if m.kind == .taken {      // another device has the Mac; wait to be asked
+                    wanted = false
+                    closeAll()
+                    show(.taken)
+                }
                 DispatchQueue.main.async { self.onMessage?(m) }
             }
         case .client: break

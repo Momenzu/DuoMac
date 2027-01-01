@@ -8,7 +8,7 @@ DuoMac can see and control a whole Mac. No independent expert has reviewed its s
 - Connections use TLS 1.2 with a pre-shared key (TLS_PSK_WITH_AES_128_GCM_SHA256). The key comes from a random 256-bit secret in the pairing code.
 - This cipher has no forward secrecy. If the secret leaks, traffic someone recorded earlier could be decrypted.
 - The secret is kept in the Keychain on both devices. Unpairing in the helper replaces it.
-- One phone can be connected at a time.
+- One iPhone or iPad can be connected at a time. Every device paired with the same code can connect.
 
 ## Staying safe
 

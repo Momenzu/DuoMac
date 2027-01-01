@@ -38,6 +38,9 @@ struct Pose: Equatable {
         return p
     }
 
+    /// An iPad using its whole screen: room for larger buttons.
+    static func roomy(_ size: CGSize) -> Bool { min(size.width, size.height) >= 700 }
+
     private static func arrange(size: CGSize, edges: Edges, fold: CGRect?, openControls: Bool, closedControls: Bool) -> Pose {
         let w = Double(size.width), h = Double(size.height)
 
@@ -74,7 +77,7 @@ struct Pose: Equatable {
         }
 
         let kind: Kind = inner ? .open : .closed
-        let strip = 142.0 + (wide ? min(edges.left, edges.right) : edges.bottom)
+        let strip = (roomy(size) ? 210.0 : 142.0) + (wide ? min(edges.left, edges.right) : edges.bottom)
         if wide && cameraRight {
             return Pose(kind: kind, screen: CGRect(x: strip, y: 0, width: w - strip, height: h),
                         bar: CGRect(x: 0, y: 0, width: strip, height: h))

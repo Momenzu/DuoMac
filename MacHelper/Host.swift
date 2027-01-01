@@ -88,7 +88,7 @@ final class Host: ObservableObject {
         if keepAwake || connected {
             awakeToken = ProcessInfo.processInfo.beginActivity(
                 options: [.idleSystemSleepDisabled, .idleDisplaySleepDisabled, .userInitiated],
-                reason: "Your iPhone Duo may connect")
+                reason: "Your iPhone or iPad may connect")
         }
     }
 
@@ -104,7 +104,7 @@ final class Host: ObservableObject {
                 guard let self, let l, l === self.listener else { return }
                 switch state {
                 case .ready:
-                    if !self.connected { self.statusText = "Ready for your Duo" }
+                    if !self.connected { self.statusText = "Ready for your iPhone or iPad" }
                 case .failed(let error):
                     self.statusText = "Couldn't listen: \(error.localizedDescription). Retrying."
                     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
@@ -156,11 +156,13 @@ final class Host: ObservableObject {
     }
 
     private func accept(_ c: NWConnection) {
+        // Tell the other device why, so the two don't keep taking the Mac back from each other.
+        if client != nil { send(ServerMessage(.taken)) }
         drop()
         client = c
         connected = true
         lastHeard = Date()
-        statusText = "Your Duo is connected"
+        statusText = "Your device is connected"
         updateAwake()
         var id: IOPMAssertionID = 0
         IOPMAssertionDeclareUserActivity("DuoMac" as CFString, kIOPMUserActiveLocal, &id)
@@ -196,7 +198,7 @@ final class Host: ObservableObject {
         old?.cancel()
         if connected {
             connected = false
-            statusText = "Ready for your Duo"
+            statusText = "Ready for your iPhone or iPad"
             updateAwake()
         }
     }

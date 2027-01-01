@@ -56,7 +56,7 @@ struct PairView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 Text("Pair your Mac").font(.system(size: 44, weight: .heavy))
-                Text("1. Open DuoMac Helper on your Mac.\n2. Choose Copy pairing code there.\n3. Tap the button below. Copying on your Mac also copies to your Duo when both use the same Apple Account.")
+                Text("1. Open DuoMac Helper on your Mac.\n2. Choose Copy pairing code there.\n3. Tap the button below. Copying on your Mac also copies to this device when both use the same Apple Account.")
                 Button {
                     if !app.offer(link: UIPasteboard.general.string ?? "") {
                         problem = "There's no pairing code on the clipboard. Copy it on your Mac, then try again."
@@ -102,11 +102,12 @@ struct Stage: View {
                 if let r = pose.controls {
                     ControlPane(app: app, voice: app.voice, prefs: prefs, look: look,
                                 folded: pose.kind == .laptop || pose.kind == .book,
-                                closed: pose.kind == .closedWithControls)
+                                closed: pose.kind == .closedWithControls, big: Pose.roomy(proxy.size))
                         .place(r)
                 }
                 if let r = pose.bar {
-                    QuickBar(app: app, voice: app.voice, look: look, vertical: r.height > r.width)
+                    QuickBar(app: app, voice: app.voice, look: look, vertical: r.height > r.width,
+                             big: Pose.roomy(proxy.size))
                         .place(r)
                 }
             }
@@ -134,6 +135,7 @@ struct QuickBar: View {
     @ObservedObject var voice: VoiceEngine
     let look: Look
     let vertical: Bool
+    let big: Bool
 
     var body: some View {
         // Two by four, so the buttons stay large.
@@ -162,7 +164,7 @@ struct QuickBar: View {
 
     private func button(_ name: String, _ image: String, on: Bool = false, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Image(systemName: image).font(.system(size: 34, weight: .bold))
+            Image(systemName: image).font(.system(size: big ? 56 : 34, weight: .bold))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 14))
                 .foregroundStyle(on ? look.onAccent : look.ink)

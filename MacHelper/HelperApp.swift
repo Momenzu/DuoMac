@@ -27,25 +27,25 @@ struct HelperView: View {
                     .foregroundStyle(host.connected ? .green : .yellow)
 
                 if !host.canCapture {
-                    step("Allow the Mac's screen to be shown on your Duo.", "Allow Screen Recording") {
+                    step("Allow the Mac's screen to be shown on your iPhone or iPad.", "Allow Screen Recording") {
                         host.askForCapture()
                     }
                 }
                 if !host.canControl {
-                    step("Allow your Duo to move the pointer and type. In Privacy & Security, open \(Host.controlPane), press + if you see it, and add DuoMac Helper.", "Open Privacy & Security") {
+                    step("Allow your iPhone or iPad to move the pointer and type. In Privacy & Security, open \(Host.controlPane), press + if you see it, and add DuoMac Helper.", "Open Privacy & Security") {
                         host.askForControl()
                     }
                 }
 
-                Text("Pair your Duo").font(.system(size: 30, weight: .bold))
+                Text("Pair your iPhone or iPad").font(.system(size: 30, weight: .bold))
                 HStack(alignment: .top, spacing: 28) {
                     if let qr = qrImage {
                         Image(nsImage: qr).interpolation(.none).resizable()
                             .frame(width: 300, height: 300)
-                            .accessibilityLabel("Pairing code. Point your Duo's Camera app at the screen.")
+                            .accessibilityLabel("Pairing code. Point your iPhone or iPad's Camera app at the screen.")
                     }
                     VStack(alignment: .leading, spacing: 18) {
-                        Text("Point the Duo's Camera app here, or copy the code and paste it in DuoMac on the Duo.")
+                        Text("Point your iPhone or iPad's Camera app here, or copy the code and paste it in DuoMac there.")
                         big(copied ? "Copied" : "Copy pairing code") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(host.pairing.link, forType: .string)
@@ -56,9 +56,9 @@ struct HelperView: View {
                     }
                 }
                 if !host.hasTailscale {
-                    Text("Home Wi-Fi only for now. To connect from anywhere, install Tailscale on this Mac and your Duo, then pair again.")
+                    Text("Home Wi-Fi only for now. To connect from anywhere, install Tailscale on this Mac and your iPhone or iPad, then pair again.")
                 }
-                Toggle("Keep this Mac awake so the Duo can always reach it", isOn: $host.keepAwake)
+                Toggle("Keep this Mac awake so it can always be reached", isOn: $host.keepAwake)
                 Toggle("Open DuoMac Helper when I log in", isOn: $loginItem)
                     .onChange(of: loginItem) { _, on in
                         try? on ? SMAppService.mainApp.register() : SMAppService.mainApp.unregister()
@@ -71,7 +71,7 @@ struct HelperView: View {
         }
         .background(Color.black)
         .preferredColorScheme(.dark)
-        .confirmationDialog("Unpair the Duo? It will need the new code to connect.", isPresented: $confirmReset) {
+        .confirmationDialog("Unpair every device? Each one will need the new code to connect.", isPresented: $confirmReset) {
             Button("Unpair", role: .destructive) { host.resetPairing(); copied = false }
         }
     }

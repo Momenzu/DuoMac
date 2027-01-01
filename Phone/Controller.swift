@@ -224,7 +224,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         switch pose {
         case .open, .openWithControls: prefs.openControls = on
         case .closed, .closedWithControls: prefs.closedControls = on
-        case .laptop, .book: speak("Open the Duo flat for full screen")
+        case .laptop, .book: speak("Open your iPhone flat for full screen")
         }
     }
 
@@ -275,6 +275,10 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             }
         case .spoken, .result:
             speak(m.text ?? "")
+        case .taken:
+            setHead(false)
+            dragging = false
+            speak("Your Mac is now in use on another device. Tap the screen to use it here.")
         }
     }
 
