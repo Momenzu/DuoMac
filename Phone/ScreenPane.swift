@@ -114,7 +114,7 @@ struct ScreenPane: View {
         .overlay(alignment: .top) {
             // Stays while dragging, because letting go is easy to forget.
             if app.captionShowing || (prefs.keepCaption && app.marks.isEmpty) || app.dragging {
-                caption.transition(prefs.gentle ? .opacity : .move(edge: .top).combined(with: .opacity))
+                caption.transition(prefs.still ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
         .clipped()

@@ -13,7 +13,7 @@ enum FrameKind: UInt8 {
 struct ClientMessage: Codable {
     enum Kind: String, Codable {
         case hello, move, point, button, click, scroll, key, text, erase
-        case press, open, web, marks, describe, changes, keyframe, quality, ping
+        case press, open, web, marks, page, describe, changes, keyframe, quality, ping
     }
     var kind: Kind
     var dx: Double?          // .point uses 0...1 across the screen; others use points
@@ -32,7 +32,7 @@ struct ClientMessage: Codable {
 }
 
 struct ServerMessage: Codable {
-    enum Kind: String, Codable { case status, cursor, spoken, result, taken, confirm, marks }
+    enum Kind: String, Codable { case status, cursor, spoken, result, taken, confirm, marks, page }
     var kind: Kind
     var x: Double?          // pointer position, 0...1 across the screen
     var y: Double?

@@ -83,6 +83,14 @@ final class MacLink: ObservableObject {
             back = ServerMessage(.marks)
             let a = m.area ?? [0, 0, 1, 1]
             back.marks = (0..<12).map { Mark(x: a[0] + a[2] * (0.15 + 0.23 * Double($0 % 4)), y: a[1] + a[3] * (0.3 + 0.25 * Double($0 / 4)), name: "Button \($0 + 1)") }
+        case .page:
+            back = ServerMessage(.page)
+            back.text = """
+                Garden club meeting moved
+                Hi everyone. Because of the storm, our meeting on Tuesday is now on Thursday, January 14 at 3 in the afternoon.
+                We will still meet at the library, but in the small room upstairs. There is a lift next to the front desk.
+                Please bring 5 dollars for seeds, and tell Maria by Monday if you need a ride.
+                """
         default: return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.onMessage?(back) }

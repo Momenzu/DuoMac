@@ -211,7 +211,7 @@ struct RequestView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var request = ""
 
-    private static let ready = ["show numbers", "what happened", "read this", "go to google", "go to youtube", "go to amazon"]
+    private static let ready = ["show numbers", "read this page", "sum this up", "what happened", "go to google", "go to youtube", "go to amazon"]
 
     var body: some View {
         ScrollView {

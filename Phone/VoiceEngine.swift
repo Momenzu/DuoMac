@@ -28,7 +28,10 @@ final class VoiceEngine: ObservableObject {
     var teaching = false { didSet { let v = teaching; queue.async { self.isTeaching = v } } }
 
     private let engine = AVAudioEngine()
-    private let recognizer = SFSpeechRecognizer()
+    /// Commands are in English. Typing by voice uses the language of the phone.
+    private static let english = Locale.current.language.languageCode == .english
+    private let commands = english ? SFSpeechRecognizer() : SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    private let writing = SFSpeechRecognizer()
     private let queue = DispatchQueue(label: "duomac.voice", qos: .userInitiated)
     private let format = AVAudioFormat(standardFormatWithSampleRate: VoicePrint.rate, channels: 1)!
     private var observers: [NSObjectProtocol] = []
@@ -140,7 +143,7 @@ final class VoiceEngine: ObservableObject {
     private func run() {
         do {
             let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
+            try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP])
             try session.setActive(true)
             let input = engine.inputNode
             let native = input.outputFormat(forBus: 0)
@@ -212,7 +215,7 @@ final class VoiceEngine: ObservableObject {
         speech = recent
         text = ""
         DispatchQueue.main.async { self.hearing = true }
-        guard !isTeaching, let recognizer, recognizer.isAvailable,
+        guard !isTeaching, let recognizer = isDictating ? writing : commands, recognizer.isAvailable,
               SFSpeechRecognizer.authorizationStatus() == .authorized else { return }
         let r = SFSpeechAudioBufferRecognitionRequest()
         r.shouldReportPartialResults = true

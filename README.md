@@ -99,6 +99,7 @@ It asks for each command five times. Say it however it comes out. Any sound work
 - **Numbers:** show numbers, then say a number to click it, or tap near it. Hide numbers
 - **The web:** find a teddy bear on Amazon, go to wikipedia.org, search for the weather. It opens the page. You choose and buy
 - **Without speaking:** if speaking is hard, choose Talk, then Write a request, and type any of these
+- **Pages and emails:** read this page, sum this up. Summing up happens on your device and needs Apple Intelligence. It can make mistakes, so check anything important
 - **Ask:** what happened, yes, no, cancel
 - **My phrases:** choose Talk, then My phrases, or say "my phrases". Tap one to say it aloud or type it
 - **Speak for me:** say, then the words you want your iPhone or iPad to say aloud
@@ -129,6 +130,7 @@ Choose the gear in DuoMac.
 
 ## What it can't do
 
+- Understand spoken commands in other languages. Commands are in English. Typing by voice uses your device's language, and you can teach it any sound for a command.
 - Learn your speech for free typing. It learns commands and your corrections. Typing by voice uses Apple's recognition.
 - Eye control.
 - Play your Mac's sound, or show a second screen.

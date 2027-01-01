@@ -20,6 +20,7 @@ enum VoiceCommand: Equatable {
     case say(String)                        // aloud, in a clear voice
     case whatHappened
     case numbers(Bool)
+    case page(short: Bool)                  // read it all, or only sum it up
     case phrases
     case pick(Int)
     case web(Errand)
@@ -65,7 +66,7 @@ enum VoiceCommand: Equatable {
         "press up", "press down", "press left", "press right",
         "move up", "move down", "move left", "move right", "softer light", "normal light",
         "hard day", "normal day", "what happened", "yes", "no",
-        "show numbers", "hide numbers", "my phrases"
+        "show numbers", "hide numbers", "my phrases", "read this page", "sum this up"
     ] + numberWords
     /// Worth teaching, because "show numbers" then needs only these.
     static let numberWords = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
@@ -117,6 +118,10 @@ enum VoiceCommand: Equatable {
         case "normal day", "good day", "better day": return .hardDay(false)
         case "what happened", "what just happened", "what changed": return .whatHappened
         case "show numbers", "numbers", "show the numbers": return .numbers(true)
+        case "read this page", "read the page", "read page", "read this email", "read the email", "read everything": return .page(short: false)
+        case "sum this up", "sum it up", "summarize this", "summarise this", "summarize this page", "summarize", "what's this about",
+             "what is this about", "what's this page about", "what is this page about", "what's this email about", "what is this email about":
+            return .page(short: true)
         case "my phrases", "phrases", "show my phrases": return .phrases
         case "hide numbers", "no numbers": return .numbers(false)
         case "yes", "yeah", "yep", "do it": return .answer(true)

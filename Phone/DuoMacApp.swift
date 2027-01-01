@@ -115,7 +115,7 @@ struct Stage: View {
             // The full size, so a question covers every key and button beneath it.
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
             .overlay { OnTop(app: app, look: look) }
-            .animation(prefs.gentle ? nil : .easeOut(duration: 0.2), value: pose)
+            .animation(prefs.still ? nil : .easeOut(duration: 0.2), value: pose)
             .onChange(of: pose.kind, initial: true) { _, kind in app.pose = kind }
         }
         .ignoresSafeArea()
@@ -186,7 +186,7 @@ struct OnTop: View {
     var body: some View {
         if let q = app.asking {
             AskView(app: app, question: q, look: look)
-        } else if let name = app.routine {
+        } else if let name = app.routine ?? (app.reading ? "reading" : nil) {
             VStack {
                 Spacer()
                 Button { app.stopEverything() } label: {

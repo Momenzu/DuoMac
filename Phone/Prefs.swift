@@ -58,6 +58,9 @@ final class Prefs: ObservableObject {
     @AppStorage("steady") var steady = false
     @AppStorage("steadyHold") var steadyHold = 0.0
 
+    /// Things fade or stay put instead of sliding.
+    var still: Bool { gentle || UIAccessibility.isReduceMotionEnabled }
+
     var hand: Pose.Hand {
         get { Pose.Hand(rawValue: handIndex) ?? .both }
         set { handIndex = newValue.rawValue }

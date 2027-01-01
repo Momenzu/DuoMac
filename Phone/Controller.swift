@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import NaturalLanguage
 
 /// Joins everything up: the Mac, voice, head pointing, speech and hover-to-click.
 /// Runs on the main queue.
@@ -44,6 +45,11 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
 
     /// The routine being carried out, so a Stop button can be shown.
     @Published private(set) var routine: String?
+    /// Reading a page aloud, or getting ready to.
+    @Published private(set) var reading = false
+    private var readingTurn = 0
+    private var page: AVSpeechUtterance?
+    private var shortly = false
     private var playing = 0      // changes whenever a routine starts or must stop
 
     var pose = Pose.Kind.laptop
@@ -62,6 +68,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     private var lastTouch = (id: "", at: Date.distantPast)
 
     private let speaker = AVSpeechSynthesizer()
+    private var utterance: AVSpeechUtterance?
     private var ticker: Timer?
     private var captionTimer: Timer?
     private var armed = false
@@ -212,6 +219,45 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         speak(e.saying + ". Say show numbers to choose something")
     }
 
+    // MARK: Reading a page
+
+    func readPage(short: Bool) {
+        shortly = short
+        readingTurn += 1
+        let mine = readingTurn
+        page = nil          // or the end of the last page would look like the end of this one
+        link.send(ClientMessage(.page))
+        speak(short ? "Looking at it" : "Getting the page")
+        reading = true
+        // Never leaves the Stop button up if the Mac doesn't answer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 9) {
+            if self.readingTurn == mine, self.reading, self.page == nil { self.reading = false; self.speak("I couldn't get the page") }
+        }
+    }
+
+    private func gotPage(_ text: String) {
+        guard reading else { return }        // it was stopped
+        readingTurn += 1
+        let mine = readingTurn
+        guard !text.isEmpty else { reading = false; speak("I couldn't find anything to read here"); return }
+        guard shortly else { readAloud(text); return }
+        guard Summary.ready else {
+            readAloud("Summing up needs Apple Intelligence turned on, so here is how it starts. " + text.prefix(500))
+            return
+        }
+        Task { @MainActor in
+            let sum = await Summary.make(of: text)
+            guard self.readingTurn == mine, self.reading else { return }
+            self.readAloud(sum ?? "I couldn't sum it up, so here is how it starts. " + text.prefix(500))
+        }
+    }
+
+    private func readAloud(_ text: String) {
+        speak(text)
+        page = utterance
+        reading = true
+    }
+
     func use(phrase: String) {
         guard prefs.phrasesType else { speak(phrase); return }
         guard link.phase == .connected || demo else { speak("Your Mac isn't connected"); return }
@@ -342,7 +388,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         let still = Date().timeIntervalSince(restSince)
         if needsReading, still > 0.45, !voice.hearing {
             needsReading = false
-            if prefs.readPointer { readHere() }
+            if prefs.readPointer, !reading { readHere() }
         }
         let active = prefs.dwell && armed && !dragging && asking == nil && (link.phase == .connected || demo)
         let progress = active ? min(1, max(0, still - 0.3) / max(0.3, prefs.dwellTime)) : 0
@@ -383,6 +429,8 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             if let x = m.x, let y = m.y { asking = Question(name: name, place: CGPoint(x: x, y: y)) }
             else { asking = Question(name: name, place: nil) }
             speak("Click \(name)? Yes or no")
+        case .page:
+            gotPage(m.text ?? "")
         case .marks:
             marks = m.marks ?? []
             speak(marks.isEmpty ? "I couldn't find any buttons here" : "Say a number, or tap near one")
@@ -430,6 +478,8 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
 
     private func endRoutine() {
         playing += 1
+        readingTurn += 1
+        reading = false
         routine = nil
     }
 
@@ -477,13 +527,35 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         caption = text
         voice.muted = true     // so it doesn't listen to itself
         speaker.stopSpeaking(at: .immediate)
+        // Otherwise the silent switch would silence it. Music from other apps carries on.
+        let session = AVAudioSession.sharedInstance()
+        if !voice.listening, session.category != .playback { try? session.setCategory(.playback, options: .mixWithOthers) }
         let u = AVSpeechUtterance(string: text)
+        if let v = Self.voice(for: text) { u.voice = v }
+        utterance = u
         u.rate = Float(prefs.speechRate)
         speaker.speak(u)
     }
 
-    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { unmute() }
-    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { unmute() }
+    /// On a phone in another language, English words still get an English voice. Nil means the usual voice.
+    private static func voice(for text: String) -> AVSpeechSynthesisVoice? {
+        guard let own = Locale.current.language.languageCode?.identifier, own != "en" else { return nil }
+        let guess = NLLanguageRecognizer()
+        guess.languageConstraints = [.english, NLLanguage(own)]
+        guess.processString(text)
+        return guess.dominantLanguage == .english ? AVSpeechSynthesisVoice(language: "en-US") : nil
+    }
+
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { finished(u); unmute() }
+    func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { finished(u); unmute() }
+
+    private func finished(_ u: AVSpeechUtterance) {
+        DispatchQueue.main.async {
+            guard u === self.page else { return }
+            self.page = nil
+            self.reading = false
+        }
+    }
 
     private func unmute() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -558,6 +630,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .say(let t): speak(t)
         case .whatHappened: link.send(ClientMessage(.changes))
         case .numbers(let on): showNumbers(on)
+        case .page(let short): readPage(short: short)
         case .phrases:
             prefs.pane = "phrases"
             showControls(true)

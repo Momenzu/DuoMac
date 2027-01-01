@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 
 /// Moves the pointer, clicks and types by posting system events.
 final class InputDriver {
@@ -57,7 +58,7 @@ final class InputDriver {
     }
 
     func key(_ name: String, mods: [String]) {
-        guard let code = KeyMap.codes[name] else {
+        guard let code = Keyboard.code(name) else {
             if mods.isEmpty { type(name) }
             return
         }
@@ -85,6 +86,42 @@ final class InputDriver {
                     e?.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
                     e?.post(tap: .cghidEventTap)
                 }
+            }
+        }
+    }
+}
+
+/// Finds the key that makes a letter on this Mac's own keyboard layout.
+/// Without this, Command A on a French keyboard would press Command Q, which quits the app.
+private enum Keyboard {
+    private static var layout = ""
+    private static var codes: [String: UInt16] = [:]
+
+    static func code(_ name: String) -> UInt16? {
+        guard name.count == 1 else { return KeyMap.codes[name] }
+        refresh()
+        return codes[name] ?? KeyMap.codes[name]
+    }
+
+    private static func refresh() {
+        guard let source = TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue(),
+              let idPointer = TISGetInputSourceProperty(source, kTISPropertyInputSourceID) else { return }
+        let id = Unmanaged<CFString>.fromOpaque(idPointer).takeUnretainedValue() as String
+        guard id != layout else { return }
+        layout = id
+        codes = [:]
+        guard let dataPointer = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return }
+        let data = Unmanaged<CFData>.fromOpaque(dataPointer).takeUnretainedValue() as Data
+        data.withUnsafeBytes { raw in
+            guard let keys = raw.baseAddress?.assumingMemoryBound(to: UCKeyboardLayout.self) else { return }
+            for code in UInt16(0)..<51 {          // the letter, number and punctuation keys
+                var dead: UInt32 = 0, length = 0
+                var out = [UniChar](repeating: 0, count: 4)
+                let status = UCKeyTranslate(keys, code, UInt16(kUCKeyActionDown), 0, UInt32(LMGetKbdType()),
+                                            OptionBits(kUCKeyTranslateNoDeadKeysMask), &dead, out.count, &length, &out)
+                guard status == noErr, length == 1 else { continue }
+                let made = String(utf16CodeUnits: out, count: 1).lowercased()
+                if !made.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, codes[made] == nil { codes[made] = code }
             }
         }
     }

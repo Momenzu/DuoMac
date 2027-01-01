@@ -24,6 +24,7 @@ final class Host: ObservableObject {
     private let reader = ScreenReader()
     private var cursorTimer: Timer?
     private var checkTimer: Timer?
+    private var checks = 0
     private var lastCursor = CGPoint(x: -1, y: -1)
     private var awakeToken: NSObjectProtocol?
     private var lastHeard = Date()
@@ -40,6 +41,7 @@ final class Host: ObservableObject {
         updateAwake()
         listen()
         checkTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.check() }
+        checkTimer?.tolerance = 0.5
     }
 
     // MARK: Permissions and pairing
@@ -81,8 +83,12 @@ final class Host: ObservableObject {
             canControl = control
             sendStatus()
         }
-        let hosts = Host.addresses()
-        if hosts != pairing.hosts { pairing.hosts = hosts }
+        // Addresses rarely change, so there is no need to look every time.
+        checks += 1
+        if checks % 8 == 0 {
+            let hosts = Host.addresses()
+            if hosts != pairing.hosts { pairing.hosts = hosts }
+        }
         // The phone pings every 2 seconds. Silence means it is gone, so let go of the mouse.
         if connected, Date().timeIntervalSince(lastHeard) > 10 { drop() }
     }
@@ -201,6 +207,7 @@ final class Host: ObservableObject {
         watchTimer?.invalidate()
         watchTimer = nil
         input.releaseAll()
+        reader.rest()
         screen?.stop()
         screen = nil
         let old = client
@@ -338,6 +345,12 @@ final class Host: ObservableObject {
             reader.clickables(in: area) { [weak self] found in
                 var back = ServerMessage(.marks)
                 back.marks = found.map { Mark(x: ($0.0.x - b.minX) / b.width, y: ($0.0.y - b.minY) / b.height, name: $0.1) }
+                self?.send(back)
+            }
+        case .page:
+            reader.page { [weak self] text in
+                var back = ServerMessage(.page)
+                back.text = text
                 self?.send(back)
             }
         case .erase:

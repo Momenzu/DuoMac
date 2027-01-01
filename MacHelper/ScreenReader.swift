@@ -81,6 +81,89 @@ final class ScreenReader {
         }
     }
 
+    /// Browsers asked to describe their pages, which costs them some speed.
+    private var awake: [AXUIElement] = []
+
+    private func wake(_ browser: AXUIElement) {
+        AXUIElementSetAttributeValue(browser, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        if !awake.contains(where: { CFEqual($0, browser) }) { awake.append(browser) }
+    }
+
+    /// Lets them go back to normal once nobody is connected.
+    func rest() {
+        queue.async {
+            self.awake.forEach { AXUIElementSetAttributeValue($0, "AXEnhancedUserInterface" as CFString, kCFBooleanFalse) }
+            self.awake = []
+        }
+    }
+
+    private static let textLimit = 6000
+
+    /// The words on the page or in the window in front, without menus and buttons. Chosen text comes first.
+    func page(_ done: @escaping (String) -> Void) {
+        guard let app = NSWorkspace.shared.frontmostApplication else { done(""); return }
+        let browser = Self.chromium.contains(app.bundleIdentifier ?? "")
+        queue.async {
+            let root = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(root, 0.5)
+            AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            if browser { self.wake(root) }
+            var text = ""
+            if let f = Self.element(root, kAXFocusedUIElementAttribute), Self.string(f, kAXSubroleAttribute) != kAXSecureTextFieldSubrole,
+               let chosen = Self.string(f, kAXSelectedTextAttribute), chosen.count > 2 { text = chosen }
+            if text.isEmpty, let w = Self.element(root, kAXFocusedWindowAttribute) {
+                text = Self.words(in: w)
+                if browser, text.count < 80 {
+                    Thread.sleep(forTimeInterval: 0.8)
+                    text = Self.words(in: w)
+                }
+            }
+            DispatchQueue.main.async { done(String(text.prefix(Self.textLimit))) }
+        }
+    }
+
+    private static func words(in window: AXUIElement) -> String {
+        let deadline = Date().addingTimeInterval(3)
+        // The main part of a web page if it says which part that is, or the whole page, or the window.
+        var page: AXUIElement?, main: AXUIElement?
+        var todo = [window]
+        var i = 0
+        while i < todo.count, i < 2500, main == nil, Date() < deadline {
+            let e = todo[i]
+            i += 1
+            let role = string(e, kAXRoleAttribute), kind = string(e, kAXSubroleAttribute)
+            if page == nil, role == "AXWebArea" { page = e; todo = [e]; i = 0; continue }
+            if page != nil, kind == "AXLandmarkMain" || kind == "AXDocumentArticle" { main = e }
+            todo.append(contentsOf: children(e))
+        }
+        var found = PageText(limit: textLimit)
+        gather(main ?? page ?? window, into: &found, depth: 0, until: deadline)
+        // Some pages mark an almost empty part as the main one.
+        if main != nil, found.text.count < 200, let page {
+            found = PageText(limit: textLimit)
+            gather(page, into: &found, depth: 0, until: deadline)
+        }
+        return found.text
+    }
+
+    private static let skipped: Set<String> = [kAXButtonRole, kAXMenuBarRole, kAXMenuRole, kAXMenuButtonRole, kAXPopUpButtonRole,
+                                               kAXToolbarRole, kAXScrollBarRole, kAXCheckBoxRole, kAXRadioButtonRole, kAXTabGroupRole]
+    private static let skippedKinds: Set<String> = ["AXLandmarkNavigation", "AXLandmarkBanner", "AXLandmarkContentInfo", "AXLandmarkSearch",
+                                                    "AXLandmarkComplementary", kAXSecureTextFieldSubrole]
+
+    private static func gather(_ e: AXUIElement, into out: inout PageText, depth: Int, until deadline: Date) {
+        guard depth < 60, !out.full, Date() < deadline else { return }
+        let role = string(e, kAXRoleAttribute) ?? ""
+        if skipped.contains(role) || skippedKinds.contains(string(e, kAXSubroleAttribute) ?? "") { return }
+        if role == kAXStaticTextRole { out.add(string(e, kAXValueAttribute) ?? string(e, kAXTitleAttribute) ?? ""); return }
+        if role == kAXTextAreaRole || role == kAXTextFieldRole { out.end(); out.add(string(e, kAXValueAttribute) ?? ""); out.end(); return }
+        // Words inside a sentence, such as a link, belong to it. Anything else starts a new paragraph.
+        let inline = role == "AXLink"
+        if !inline { out.end() }
+        for c in children(e) { gather(c, into: &out, depth: depth + 1, until: deadline) }
+        if !inline { out.end() }
+    }
+
     private static let chromium: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser"]
     private static let clickable: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, kAXPopUpButtonRole, kAXCheckBoxRole]
 
@@ -93,7 +176,7 @@ final class ScreenReader {
             AXUIElementSetMessagingTimeout(root, 0.5)
             AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
             // These browsers only describe a page once asked to, and then need a moment.
-            if browser { AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
+            if browser { self.wake(root) }
             var found = Self.clickables(root, in: area)
             if browser, found.count < 12 {
                 Thread.sleep(forTimeInterval: 0.7)
