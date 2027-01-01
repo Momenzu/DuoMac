@@ -72,6 +72,16 @@ final class Prefs: ObservableObject {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(routines), forKey: "routines") }
     }
 
+    /// Things this person says often. They stay on this device, and aren't part of a shared setup.
+    @Published var phrases: [String] = UserDefaults.standard.stringArray(forKey: "phrases") ?? Prefs.firstPhrases {
+        didSet { UserDefaults.standard.set(phrases, forKey: "phrases") }
+    }
+    /// Phrase buttons type on the Mac instead of speaking aloud.
+    @AppStorage("phrasesType") var phrasesType = false
+
+    private static let firstPhrases = ["Yes, please", "No, thank you", "Please give me a moment", "I'm typing. One second",
+                                       "Could you say that again?", "I need a break", "I need some help, please", "Thank you"]
+
     private static func savedRoutines() -> [Routine] {
         UserDefaults.standard.data(forKey: "routines").flatMap { try? JSONDecoder().decode([Routine].self, from: $0) } ?? []
     }

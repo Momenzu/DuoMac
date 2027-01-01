@@ -20,6 +20,7 @@ enum VoiceCommand: Equatable {
     case say(String)                        // aloud, in a clear voice
     case whatHappened
     case numbers(Bool)
+    case phrases
     case pick(Int)
     case web(Errand)
     case answer(Bool)
@@ -64,7 +65,7 @@ enum VoiceCommand: Equatable {
         "press up", "press down", "press left", "press right",
         "move up", "move down", "move left", "move right", "softer light", "normal light",
         "hard day", "normal day", "what happened", "yes", "no",
-        "show numbers", "hide numbers"
+        "show numbers", "hide numbers", "my phrases"
     ] + numberWords
     /// Worth teaching, because "show numbers" then needs only these.
     static let numberWords = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
@@ -116,6 +117,7 @@ enum VoiceCommand: Equatable {
         case "normal day", "good day", "better day": return .hardDay(false)
         case "what happened", "what just happened", "what changed": return .whatHappened
         case "show numbers", "numbers", "show the numbers": return .numbers(true)
+        case "my phrases", "phrases", "show my phrases": return .phrases
         case "hide numbers", "no numbers": return .numbers(false)
         case "yes", "yeah", "yep", "do it": return .answer(true)
         case "no", "nope": return .answer(false)

@@ -158,7 +158,7 @@ struct QuickBar: View {
                 button("Zoom in", "plus.magnifyingglass") { app.zoom(true) }
                 button("Shortcuts", "command") { app.prefs.pane = "cuts"; app.showControls(true) }
                 button("Show keyboard", "keyboard") {
-                    if app.prefs.pane == "cuts" || app.prefs.pane == "talk" { app.prefs.pane = "keys" }
+                    if ["cuts", "talk", "phrases"].contains(app.prefs.pane) { app.prefs.pane = "keys" }
                     app.showControls(true)
                 }
             }

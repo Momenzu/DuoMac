@@ -212,6 +212,13 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         speak(e.saying + ". Say show numbers to choose something")
     }
 
+    func use(phrase: String) {
+        guard prefs.phrasesType else { speak(phrase); return }
+        guard link.phase == .connected || demo else { speak("Your Mac isn't connected"); return }
+        type(phrase + " ")
+        caption = "Typed: \(phrase)"
+    }
+
     private func pointerMoved() {
         armed = true
         needsReading = true
@@ -551,6 +558,9 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .say(let t): speak(t)
         case .whatHappened: link.send(ClientMessage(.changes))
         case .numbers(let on): showNumbers(on)
+        case .phrases:
+            prefs.pane = "phrases"
+            showControls(true)
         case .pick(let n): pick(n)
         case .web(let e): open(e)
         case .answer: break          // nothing was asked

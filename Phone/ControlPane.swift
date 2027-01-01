@@ -53,7 +53,10 @@ struct ControlPane: View {
         if !closed { tab("mac", "Full keyboard", "laptopcomputer") }
         tab("keys", "Big keys", "keyboard")
         tab("cuts", "Shortcuts", "command")
-        tab("talk", "Talk", "mic.fill")
+        // My phrases opens from Talk, so its button stays lit there too.
+        Button { if app.accepts("talk") { prefs.pane = "talk" } } label: { icon("mic.fill", shown == "talk" || shown == "phrases") }
+            .accessibilityLabel("Talk")
+            .accessibilityAddTraits(shown == "talk" ? .isSelected : [])
     }
 
     @ViewBuilder private var extras: some View {
@@ -87,7 +90,7 @@ struct ControlPane: View {
 
     /// Your chosen panel, or the nearest one that suits how the phone is held.
     private var shown: String {
-        if closed { return ["talk", "cuts"].contains(prefs.pane) ? prefs.pane : "keys" }
+        if closed { return ["talk", "cuts", "phrases"].contains(prefs.pane) ? prefs.pane : "keys" }
         return prefs.pane
     }
 
@@ -95,6 +98,7 @@ struct ControlPane: View {
         switch shown {
         case "keys": Keyboard(app: app, look: look, compact: true)
         case "talk": talk
+        case "phrases": PhrasesPane(app: app, prefs: prefs, look: look)
         case "cuts": ShortcutsPane(app: app, look: look, short: closed)
         default: Keyboard(app: app, look: look, compact: false)
         }
@@ -106,6 +110,7 @@ struct ControlPane: View {
                 wide(!voice.listening ? "Start listening" : voice.hearing ? "Hearing you" : "Listening. Tap to stop",
                      on: voice.listening) { app.toggleListening() }
                 wide("Write a request") { asking = true }
+                wide("My phrases") { prefs.pane = "phrases" }
             }
             Text(app.heard.isEmpty ? "Try: show numbers, open Safari, or find a teddy bear on Amazon" : "Heard: \(app.heard)")
                 .font(.system(size: 28, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)

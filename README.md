@@ -100,6 +100,7 @@ It asks for each command five times. Say it however it comes out. Any sound work
 - **The web:** find a teddy bear on Amazon, go to wikipedia.org, search for the weather. It opens the page. You choose and buy
 - **Without speaking:** if speaking is hard, choose Talk, then Write a request, and type any of these
 - **Ask:** what happened, yes, no, cancel
+- **My phrases:** choose Talk, then My phrases, or say "my phrases". Tap one to say it aloud or type it
 - **Speak for me:** say, then the words you want your iPhone or iPad to say aloud
 - **Hard days:** hard day, normal day
 - **Other:** open Safari, screenshot, stop listening, help
