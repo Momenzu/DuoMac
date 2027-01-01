@@ -7,6 +7,9 @@ struct Pose: Equatable {
         var top = 0.0, left = 0.0, bottom = 0.0, right = 0.0
     }
 
+    /// Which side the buttons go on, for people who use one hand.
+    enum Hand: Int { case both, left, right }
+
     enum Kind { case laptop, book, open, openWithControls, closed, closedWithControls }
 
     var kind: Kind
@@ -18,8 +21,10 @@ struct Pose: Equatable {
     var textInset = Edges()
 
     /// `fold` is the crease, present only while the phone is partly folded.
-    static func layout(size: CGSize, edges: Edges, fold: CGRect?, openControls: Bool, closedControls: Bool) -> Pose {
-        var p = arrange(size: size, edges: edges, fold: fold, openControls: openControls, closedControls: closedControls)
+    static func layout(size: CGSize, edges: Edges, fold: CGRect?, openControls: Bool, closedControls: Bool,
+                       hand: Hand = .both) -> Pose {
+        var p = arrange(size: size, edges: edges, fold: fold, openControls: openControls,
+                        closedControls: closedControls, hand: hand)
         let safe = CGRect(x: edges.left, y: edges.top,
                           width: max(0, Double(size.width) - edges.left - edges.right),
                           height: max(0, Double(size.height) - edges.top - edges.bottom))
@@ -41,14 +46,17 @@ struct Pose: Equatable {
     /// An iPad using its whole screen: room for larger buttons.
     static func roomy(_ size: CGSize) -> Bool { min(size.width, size.height) >= 700 }
 
-    private static func arrange(size: CGSize, edges: Edges, fold: CGRect?, openControls: Bool, closedControls: Bool) -> Pose {
+    private static func arrange(size: CGSize, edges: Edges, fold: CGRect?, openControls: Bool, closedControls: Bool,
+                                hand: Hand) -> Pose {
         let w = Double(size.width), h = Double(size.height)
 
         if let fold, fold.minX >= 0, fold.minY >= 0, Double(fold.maxX) <= w + 1, Double(fold.maxY) <= h + 1 {
             if fold.height > fold.width {
+                let first = CGRect(x: 0, y: 0, width: Double(fold.minX), height: h)
+                let second = CGRect(x: Double(fold.maxX), y: 0, width: max(0, w - Double(fold.maxX)), height: h)
+                if hand == .left { return Pose(kind: .book, screen: second, controls: first) }
                 return Pose(kind: .book,
-                            screen: CGRect(x: 0, y: 0, width: Double(fold.minX), height: h),
-                            controls: CGRect(x: Double(fold.maxX), y: 0, width: max(0, w - Double(fold.maxX)), height: h))
+                            screen: first, controls: second)
             }
             return Pose(kind: .laptop,
                         screen: CGRect(x: 0, y: 0, width: w, height: Double(fold.minY)),
@@ -57,12 +65,13 @@ struct Pose: Equatable {
 
         let inner = min(w, h) >= 520
         let wide = w > h
-        // Buttons go on the side away from the camera, so its margin isn't wasted.
-        let cameraRight = edges.right > edges.left + 10
+        // Buttons go by the hand that uses them. Otherwise away from the camera, so its margin isn't wasted.
+        let onLeft = hand == .left || (hand == .both && edges.right > edges.left + 10)
         if inner ? openControls : closedControls {
             let kind: Kind = inner ? .openWithControls : .closedWithControls
-            if wide && !inner {      // closed and sideways: too short to stack
-                if cameraRight {
+            // Closed and sideways is too short to stack. One-handed, everything stays within reach of one side.
+            if wide && (!inner || hand != .both) {
+                if onLeft {
                     let split = (w * 0.55).rounded()
                     return Pose(kind: kind, screen: CGRect(x: split, y: 0, width: w - split, height: h),
                                 controls: CGRect(x: 0, y: 0, width: split, height: h))
@@ -77,8 +86,8 @@ struct Pose: Equatable {
         }
 
         let kind: Kind = inner ? .open : .closed
-        let strip = (roomy(size) ? 210.0 : 142.0) + (wide ? min(edges.left, edges.right) : edges.bottom)
-        if wide && cameraRight {
+        let strip = (roomy(size) ? 210.0 : 142.0) + (!wide ? edges.bottom : onLeft ? edges.left : edges.right)
+        if wide && onLeft {
             return Pose(kind: kind, screen: CGRect(x: strip, y: 0, width: w - strip, height: h),
                         bar: CGRect(x: 0, y: 0, width: strip, height: h))
         }

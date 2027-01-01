@@ -34,6 +34,7 @@ struct RootView: View {
         }
         .background(look.back.ignoresSafeArea())
         .foregroundStyle(look.ink)
+        .preferredColorScheme(look.dark ? .dark : .light)     // no white flashes from system screens
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .all)     // so a slide near the edge moves the pointer, not the phone
@@ -94,15 +95,15 @@ struct Stage: View {
     private func stage(_ edges: Pose.Edges) -> some View {
         GeometryReader { proxy in
             let pose = Pose.layout(size: proxy.size, edges: edges, fold: Self.fold(proxy),
-                                   openControls: prefs.openControls, closedControls: prefs.closedControls)
+                                   openControls: prefs.openControls, closedControls: prefs.closedControls, hand: prefs.hand)
             ZStack(alignment: .topLeading) {
                 // One screen view for every pose, so the picture never restarts when you fold.
-                ScreenPane(app: app, link: link, prefs: prefs, look: look, inset: pose.textInset, pose: pose.kind)
+                ScreenPane(app: app, cursor: app.cursor, link: link, prefs: prefs, look: look, inset: pose.textInset, pose: pose.kind)
                     .place(pose.screen)
                 if let r = pose.controls {
                     ControlPane(app: app, voice: app.voice, prefs: prefs, look: look,
                                 folded: pose.kind == .laptop || pose.kind == .book,
-                                closed: pose.kind == .closedWithControls, big: Pose.roomy(proxy.size))
+                                closed: pose.kind == .closedWithControls, right: prefs.hand == .right, big: Pose.roomy(proxy.size))
                         .place(r)
                 }
                 if let r = pose.bar {
@@ -111,7 +112,7 @@ struct Stage: View {
                         .place(r)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: pose)
+            .animation(prefs.gentle ? nil : .easeOut(duration: 0.2), value: pose)
             .onChange(of: pose.kind, initial: true) { _, kind in app.pose = kind }
         }
         .ignoresSafeArea()
@@ -160,10 +161,11 @@ struct QuickBar: View {
             }
         }
         .padding(6)
+        .buttonStyle(TouchStyle(app: app))
     }
 
     private func button(_ name: String, _ image: String, on: Bool = false, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
+        Button { if app.accepts(name) { act() } } label: {
             Image(systemName: image).font(.system(size: big ? 56 : 34, weight: .bold))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 14))

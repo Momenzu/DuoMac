@@ -15,6 +15,7 @@ enum VoiceCommand: Equatable {
     case dictation(Bool)
     case scratch
     case drag(Bool)
+    case softLight(Bool)
     case stopListening
     case help
     case unknown(String)
@@ -53,7 +54,7 @@ enum VoiceCommand: Equatable {
         "stop listening", "copy", "paste", "undo", "select all", "switch app", "close window",
         "go back", "press return", "press escape", "press tab", "press delete",
         "press up", "press down", "press left", "press right",
-        "move up", "move down", "move left", "move right"
+        "move up", "move down", "move left", "move right", "softer light", "normal light"
     ]
 
     /// Turns a near miss such as "scrow down" into the phrase it most resembles.
@@ -97,6 +98,8 @@ enum VoiceCommand: Equatable {
         case "start dictation", "start typing", "dictation mode", "dictate": return .dictation(true)
         case "hold", "drag", "drag this", "start drag", "grab", "highlight", "start highlight", "start highlighting": return .drag(true)
         case "release", "drop", "drop it", "let go", "stop highlight", "stop highlighting": return .drag(false)
+        case "softer light", "soft light", "too bright": return .softLight(true)
+        case "normal light": return .softLight(false)
         case "help", "what can i say": return .help
         default: break
         }

@@ -8,12 +8,14 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     let voice = VoiceEngine()
     let head = HeadPointer()
     let prefs = Prefs()
+    let cursor = Cursor()
 
     /// Simulator only: shows the layouts without a Mac.
     @Published var demo = false
     @Published var offered: Pairing?
-    @Published var pointer = CGPoint(x: 0.5, y: 0.5)
-    @Published var caption = "Connecting to your Mac"
+    @Published var caption = "Connecting to your Mac" { didSet { popCaption() } }
+    /// Messages show briefly, then leave the whole screen to the Mac.
+    @Published private(set) var captionShowing = true
     @Published var heard = ""
     @Published var mods: Set<String> = []
     @Published var dictating = false
@@ -21,14 +23,27 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     /// True for dragging, false for highlighting. Only the wording differs.
     @Published var carrying = false
     @Published var headOn = false
-    @Published var dwellProgress = 0.0
     @Published var teaching: String?
     @Published var teachCount = 0
 
     var pose = Pose.Kind.laptop
 
+    private(set) var pointer: CGPoint {
+        get { cursor.point }
+        set { if newValue != cursor.point { cursor.point = newValue } }
+    }
+    private var dwellProgress: Double {
+        get { cursor.dwell }
+        set { if newValue != cursor.dwell { cursor.dwell = newValue } }
+    }
+
+    /// When the finger on a button went down.
+    var touchDown = Date.distantPast
+    private var lastTouch = (id: "", at: Date.distantPast)
+
     private let speaker = AVSpeechSynthesizer()
     private var ticker: Timer?
+    private var captionTimer: Timer?
     private var armed = false
     private var dropping = 0
     private var needsReading = false
@@ -48,6 +63,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         head.onMove = { [weak self] dx, dy in self?.move(dx, dy) }
         head.onProblem = { [weak self] in self?.speak($0); self?.setHead(false) }
         applyPrefs()
+        popCaption()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
     }
 
@@ -86,6 +102,18 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     func acceptOffer() {
         if let offered { link.setPairing(offered) }
         offered = nil
+    }
+
+    // MARK: Steadier touch
+
+    /// With Steadier touch on, skips brushes and accidental repeats. Always true otherwise.
+    func accepts(_ id: String, timed: Bool = true) -> Bool {
+        guard prefs.steady else { return true }
+        let now = Date()
+        if timed, now.timeIntervalSince(touchDown) < prefs.steadyHold { return false }
+        guard now.timeIntervalSince(lastTouch.at) >= (id == lastTouch.id ? 0.6 : 0.25) else { return false }
+        lastTouch = (id, now)
+        return true
     }
 
     // MARK: Pointer and keys
@@ -233,7 +261,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     /// Hover-to-click: after a move, resting in one place long enough clicks once.
     private func tick() {
         let drift = hypot(pointer.x - restPoint.x, pointer.y - restPoint.y)
-        if drift > 0.008 {
+        if drift > (prefs.steady ? 0.02 : 0.008) {     // a shaky hand still counts as resting
             restPoint = pointer
             restSince = Date()
         }
@@ -279,6 +307,18 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             setHead(false)
             dragging = false
             speak("Your Mac is now in use on another device. Tap the screen to use it here.")
+        }
+    }
+
+    // MARK: Messages
+
+    /// Longer messages stay longer, so there is time to read them.
+    private func popCaption() {
+        captionShowing = true
+        captionTimer?.invalidate()
+        let time = min(10, 3 + Double(caption.count) * 0.07)
+        captionTimer = Timer.scheduledTimer(withTimeInterval: time, repeats: false) { [weak self] _ in
+            self?.captionShowing = false
         }
     }
 
@@ -351,6 +391,9 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .drag(let on):
             if !on { letGo() }
             else if !dragging { phrase.lowercased().contains("highlight") ? highlight() : grab() }
+        case .softLight(let on):
+            prefs.setGentle(on)
+            speak(on ? "Softer light" : "Normal light")
         case .stopListening: voice.stop(); speak("Stopped listening")
         case .help:
             speak("Say click, then the name of a button. Open, then an app. Scroll down. Zoom in. Read this. Or start typing.")

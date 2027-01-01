@@ -1,14 +1,16 @@
 import SwiftUI
 
-/// The lower half: a MacBook-style keyboard and trackpad, or one of them made larger, or voice.
+/// The keys, shortcuts or voice. The Mac's picture is the trackpad: slide on it, tap it.
 struct ControlPane: View {
     @ObservedObject var app: Controller
     @ObservedObject var voice: VoiceEngine
     @ObservedObject var prefs: Prefs
     let look: Look
-    /// Half-folded. Otherwise the Mac's picture is the trackpad, and the keys get that room.
+    /// Half-folded, the controls always have their own half, so there is no full-screen button.
     let folded: Bool
     let closed: Bool
+    /// Buttons on the right, for right-handed use.
+    let right: Bool
     let big: Bool
     @State private var settings = false
     @State private var fixing = false
@@ -18,17 +20,9 @@ struct ControlPane: View {
             // An upright iPad has height to spare, so its buttons go on top and the keys get the full width.
             if proxy.size.width > 560 && !(big && proxy.size.height > proxy.size.width * 0.5) {
                 HStack(spacing: 6) {
-                    if folded {
-                        VStack(spacing: 6) { panels; extras }.frame(width: 96)
-                    } else {
-                        // Two columns, so every icon stays tall enough to see and hit.
-                        HStack(spacing: 6) {
-                            VStack(spacing: 6) { panels }
-                            VStack(spacing: 6) { extras }
-                        }
-                        .frame(width: big ? 200 : 156)
-                    }
+                    if !right { columns }
                     pane
+                    if right { columns }
                 }
             } else {
                 VStack(spacing: 6) {
@@ -38,39 +32,46 @@ struct ControlPane: View {
             }
         }
         .padding(6)
+        .buttonStyle(TouchStyle(app: app))
         .sheet(isPresented: $settings) { SettingsView(app: app, voice: voice, prefs: prefs, look: look) }
         .sheet(isPresented: $fixing) { FixView(app: app, voice: voice, look: look) }
     }
 
+    /// Two columns, so every icon stays tall enough to see and hit.
+    private var columns: some View {
+        HStack(spacing: 6) {
+            VStack(spacing: 6) { panels }
+            VStack(spacing: 6) { extras }
+        }
+        .frame(width: big ? 200 : 132)
+    }
+
     @ViewBuilder private var panels: some View {
         // Closed, there is only room for the big keys.
-        if !closed { tab("mac", folded ? "MacBook" : "Full keyboard", "laptopcomputer") }
+        if !closed { tab("mac", "Full keyboard", "laptopcomputer") }
         tab("keys", "Big keys", "keyboard")
         tab("cuts", "Shortcuts", "command")
-        if folded { tab("pad", "Trackpad", "rectangle.and.hand.point.up.left") }
         tab("talk", "Talk", "mic.fill")
     }
 
     @ViewBuilder private var extras: some View {
-        if !folded {
-            Button { app.rightClick() } label: { icon("contextualmenu.and.cursorarrow", false) }
-                .accessibilityLabel("Right click")
-            // Closed, Drag is on the Shortcuts panel instead, so these don't get too narrow.
-            if !closed {
-                Button { app.grab() } label: { icon(app.dragging ? "arrow.down.to.line" : "hand.draw.fill", app.dragging) }
-                    .accessibilityLabel(app.dragging ? "Drop" : "Drag")
-            }
+        Button { if app.accepts("right") { app.rightClick() } } label: { icon("contextualmenu.and.cursorarrow", false) }
+            .accessibilityLabel("Right click")
+        // Closed, Drag is on the Shortcuts panel instead, so these don't get too narrow.
+        if !closed {
+            Button { if app.accepts("drag") { app.grab() } } label: { icon(app.dragging ? "arrow.down.to.line" : "hand.draw.fill", app.dragging) }
+                .accessibilityLabel(app.dragging ? "Drop" : "Drag")
         }
-        Button { settings = true } label: { icon("gearshape.fill", false) }
+        Button { if app.accepts("settings") { settings = true } } label: { icon("gearshape.fill", false) }
             .accessibilityLabel("Settings")
         if !folded {
-            Button { app.showControls(false) } label: { icon("arrow.up.left.and.arrow.down.right", false) }
+            Button { if app.accepts("full") { app.showControls(false) } } label: { icon("arrow.up.left.and.arrow.down.right", false) }
                 .accessibilityLabel("Full screen")
         }
     }
 
     private func tab(_ id: String, _ name: String, _ image: String) -> some View {
-        Button { prefs.pane = id } label: { icon(image, shown == id) }
+        Button { if app.accepts(id) { prefs.pane = id } } label: { icon(image, shown == id) }
             .accessibilityLabel(name)
             .accessibilityAddTraits(shown == id ? .isSelected : [])
     }
@@ -85,56 +86,15 @@ struct ControlPane: View {
     /// Your chosen panel, or the nearest one that suits how the phone is held.
     private var shown: String {
         if closed { return ["talk", "cuts"].contains(prefs.pane) ? prefs.pane : "keys" }
-        if !folded, prefs.pane == "pad" { return "mac" }
         return prefs.pane
     }
 
     @ViewBuilder private var pane: some View {
         switch shown {
         case "keys": Keyboard(app: app, look: look, compact: true)
-        case "pad":
-            HStack(spacing: 6) {
-                Trackpad(app: app, speed: prefs.pointerSpeed, look: look)
-                clickColumn.frame(width: 150)
-            }
         case "talk": talk
         case "cuts": ShortcutsPane(app: app, look: look, short: closed)
-        case _ where !folded: Keyboard(app: app, look: look, compact: false)
-        default:
-            GeometryReader { proxy in
-                VStack(spacing: 6) {
-                    Keyboard(app: app, look: look, compact: false).frame(height: proxy.size.height * 0.64)
-                    HStack(spacing: 6) {
-                        VStack(spacing: 6) {
-                            small("Click") { app.click() }
-                            small("Right click") { app.rightClick() }
-                        }
-                        Trackpad(app: app, speed: prefs.pointerSpeed, look: look)
-                        small(voice.listening ? "Listening" : "Talk", on: voice.listening) { app.toggleListening() }
-                    }
-                }
-            }
-        }
-    }
-
-    private func small(_ t: String, on: Bool = false, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
-            Text(t).font(.system(size: 24, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
-                .frame(width: 110).frame(maxHeight: .infinity)
-                .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 12))
-                .foregroundStyle(on ? look.onAccent : look.ink)
-        }
-    }
-
-    private var clickColumn: some View {
-        VStack(spacing: 6) {
-            wide("Click") { app.click() }
-            wide("Right click") { app.rightClick() }
-            wide(app.dragging ? "Drop" : "Drag", on: app.dragging) { app.grab() }
-            HStack(spacing: 6) {
-                wide("−") { app.zoom(false) }.accessibilityLabel("Zoom out")
-                wide("+") { app.zoom(true) }.accessibilityLabel("Zoom in")
-            }
+        default: Keyboard(app: app, look: look, compact: false)
         }
     }
 
@@ -156,7 +116,7 @@ struct ControlPane: View {
     }
 
     private func wide(_ t: String, on: Bool = false, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
+        Button { if app.accepts(t) { act() } } label: {
             Text(t).font(.system(size: 28, weight: .bold)).lineLimit(2).minimumScaleFactor(0.5)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -257,8 +217,9 @@ struct Keyboard: View {
     private func cap(_ key: Key, _ w: Double, _ h: Double) -> some View {
         let on = key.mod && app.mods.contains(key.id)
         let text = app.mods.contains("shift") ? key.shifted : key.label
-        let size = min(h * 0.72, text.count == 1 ? w * 0.75 : w * 1.5 / Double(text.count))
+        let size = min(h * 0.82, text.count == 1 ? w * 0.9 : w * 1.6 / Double(text.count))
         return Button {
+            guard app.accepts(key.id) else { return }
             if key.id == "page" { symbols.toggle() }
             else if key.mod { app.toggle(mod: key.id) }
             else { app.press(key.id) }
@@ -267,86 +228,27 @@ struct Keyboard: View {
                 .font(.system(size: size, weight: .heavy, design: .rounded))
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .frame(width: w, height: h)
-                .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 8))
-                .foregroundStyle(on ? look.onAccent : look.ink)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(KeyStyle(app: app, look: look, on: on))
         .accessibilityLabel(key.id == "page" ? (symbols ? "letters" : "numbers and symbols") : key.id)
         .accessibilityAddTraits(on ? [.isKeyboardKey, .isSelected] : .isKeyboardKey)
     }
 }
 
-/// Light touch only: slide to move, tap to click, two fingers to scroll or right-click, pinch to zoom.
-struct Trackpad: View {
+/// A clear edge around every key, and the whole key lights up while it is pressed.
+private struct KeyStyle: ButtonStyle {
     let app: Controller
-    let speed: Double
     let look: Look
+    let on: Bool
 
-    var body: some View {
-        Surface(app: app, speed: speed)
-            .background(look.key, in: RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(look.ink, lineWidth: 3))
-            .accessibilityElement()
-            .accessibilityLabel("Trackpad")
-            .accessibilityAddTraits(.allowsDirectInteraction)
-    }
-
-    private struct Surface: UIViewRepresentable {
-        let app: Controller
-        let speed: Double
-
-        func makeCoordinator() -> PadHandler { PadHandler(app) }
-
-        func makeUIView(context: Context) -> UIView {
-            let v = UIView(), c = context.coordinator
-            v.isMultipleTouchEnabled = true
-            v.backgroundColor = .clear
-            let move = UIPanGestureRecognizer(target: c, action: #selector(PadHandler.move))
-            move.maximumNumberOfTouches = 1
-            let scroll = UIPanGestureRecognizer(target: c, action: #selector(PadHandler.scroll))
-            scroll.minimumNumberOfTouches = 2
-            scroll.maximumNumberOfTouches = 2
-            let tap = UITapGestureRecognizer(target: c, action: #selector(PadHandler.tap))
-            let two = UITapGestureRecognizer(target: c, action: #selector(PadHandler.twoTap))
-            two.numberOfTouchesRequired = 2
-            let pinch = UIPinchGestureRecognizer(target: c, action: #selector(PadHandler.pinch))
-            let hold = UILongPressGestureRecognizer(target: c, action: #selector(PadHandler.hold))
-            hold.minimumPressDuration = 0.6
-            tap.require(toFail: hold)
-            let all: [UIGestureRecognizer] = [move, scroll, tap, two, pinch, hold]
-            all.forEach { v.addGestureRecognizer($0) }
-            return v
-        }
-
-        func updateUIView(_ v: UIView, context: Context) { context.coordinator.speed = speed }
-    }
-
-    final class PadHandler: NSObject {
-        let app: Controller
-        var speed = 1.6
-        init(_ app: Controller) { self.app = app }
-
-        @objc func move(_ g: UIPanGestureRecognizer) {
-            let d = g.translation(in: g.view)
-            g.setTranslation(.zero, in: g.view)
-            let dx = Double(d.x), dy = Double(d.y)
-            let boost = speed * (1 + min(hypot(dx, dy) / 12, 2))
-            app.move(dx * boost, dy * boost)
-        }
-
-        @objc func scroll(_ g: UIPanGestureRecognizer) {
-            let d = g.translation(in: g.view)
-            g.setTranslation(.zero, in: g.view)
-            app.scroll(Double(d.x) * 3, Double(d.y) * 3)
-        }
-
-        @objc func tap(_ g: UITapGestureRecognizer) { app.click() }
-        @objc func twoTap(_ g: UITapGestureRecognizer) { app.rightClick() }
-        @objc func hold(_ g: UILongPressGestureRecognizer) { if g.state == .began { app.rightClick() } }
-
-        @objc func pinch(_ g: UIPinchGestureRecognizer) {
-            app.prefs.zoom = min(12, max(1, app.prefs.zoom * g.scale))
-            g.scale = 1
-        }
+    func makeBody(configuration: Configuration) -> some View {
+        let lit = on || configuration.isPressed
+        let shape = RoundedRectangle(cornerRadius: 9)
+        return configuration.label
+            .foregroundStyle(lit ? look.onAccent : look.ink)
+            .background(lit ? look.accent : look.key, in: shape)
+            .overlay(shape.strokeBorder(look.ink.opacity(0.55), lineWidth: 2))
+            .contentShape(shape)
+            .onChange(of: configuration.isPressed) { _, down in if down { app.touchDown = Date() } }
     }
 }

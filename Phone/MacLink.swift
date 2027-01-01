@@ -25,6 +25,7 @@ final class MacLink: ObservableObject {
     private var round = 0
     private var format: CMVideoFormatDescription?
     private var pings: DispatchSourceTimer?
+    private var announced = false     // the app knows there is a picture
 
     init() {
         layer.videoGravity = .resize
@@ -75,6 +76,7 @@ final class MacLink: ObservableObject {
         attempts = []
         live = nil
         format = nil
+        announced = false
         old.forEach { $0.cancel() }
         layer.sampleBufferRenderer.flush()
     }
@@ -205,12 +207,53 @@ final class MacLink: ObservableObject {
             allocator: nil, dataBuffer: block, formatDescription: format, sampleCount: 1,
             sampleTimingEntryCount: 0, sampleTimingArray: nil, sampleSizeEntryCount: 1,
             sampleSizeArray: &size, sampleBufferOut: &sample) == noErr, let sample else { return }
+        showNow(sample)
+        if !announced {
+            announced = true
+            DispatchQueue.main.async { self.hasPicture = true }
+        }
+    }
+
+    /// Simulator only: a made-up page, sent through the real video layer so the filters can be checked.
+    func showDemo() {
+        #if targetEnvironment(simulator)
+        let w = 1600, h = 1000
+        var made: CVPixelBuffer?
+        let wants = [kCVPixelBufferIOSurfacePropertiesKey as String: [String: Any](),
+                     kCVPixelBufferCGBitmapContextCompatibilityKey as String: true] as [String: Any]
+        guard CVPixelBufferCreate(nil, w, h, kCVPixelFormatType_32BGRA, wants as CFDictionary, &made) == kCVReturnSuccess, let made else { return }
+        CVPixelBufferLockBaseAddress(made, [])
+        if let c = CGContext(data: CVPixelBufferGetBaseAddress(made), width: w, height: h, bitsPerComponent: 8,
+                             bytesPerRow: CVPixelBufferGetBytesPerRow(made), space: CGColorSpaceCreateDeviceRGB(),
+                             bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) {
+            func box(_ r: Double, _ g: Double, _ b: Double, _ rect: CGRect) {
+                c.setFillColor(red: r, green: g, blue: b, alpha: 1)
+                c.fill(rect)
+            }
+            box(0.25, 0.5, 0.75, CGRect(x: 0, y: 0, width: w, height: h))
+            box(1, 1, 1, CGRect(x: 200, y: 120, width: 1200, height: 760))
+            box(0.9, 0.9, 0.9, CGRect(x: 200, y: 820, width: 1200, height: 60))
+            for i in 0..<10 { box(0.1, 0.1, 0.1, CGRect(x: 260, y: 200 + i * 60, width: 500 + (i * 137) % 500, height: 22)) }
+            box(0.2, 0.45, 1, CGRect(x: 1180, y: 150, width: 180, height: 60))
+        }
+        CVPixelBufferUnlockBaseAddress(made, [])
+        var f: CMVideoFormatDescription?
+        CMVideoFormatDescriptionCreateForImageBuffer(allocator: nil, imageBuffer: made, formatDescriptionOut: &f)
+        guard let f else { return }
+        var time = CMSampleTimingInfo(duration: .invalid, presentationTimeStamp: .zero, decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        CMSampleBufferCreateReadyWithImageBuffer(allocator: nil, imageBuffer: made, formatDescription: f,
+                                                 sampleTiming: &time, sampleBufferOut: &sample)
+        if let sample { showNow(sample) }
+        #endif
+    }
+
+    private func showNow(_ sample: CMSampleBuffer) {
         if let list = CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: true), CFArrayGetCount(list) > 0 {
             let first = unsafeBitCast(CFArrayGetValueAtIndex(list, 0), to: CFMutableDictionary.self)
             CFDictionarySetValue(first, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
                                  Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         }
-        renderer.enqueue(sample)
-        DispatchQueue.main.async { if !self.hasPicture { self.hasPicture = true } }
+        layer.sampleBufferRenderer.enqueue(sample)
     }
 }

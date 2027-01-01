@@ -45,9 +45,20 @@ struct ShortcutsPane: View {
         key("Close window", "xmark.rectangle", "w", ["cmd"])
     ]
 
+    private static let scrolling: [Item] = [
+        Item(id: "Scroll up", image: "chevron.up.2") { $0.scroll(0, 400) },
+        Item(id: "Scroll down", image: "chevron.down.2") { $0.scroll(0, -400) }
+    ]
+    private static let zooming: [Item] = [
+        Item(id: "Zoom out", image: "minus.magnifyingglass") { $0.zoom(false) },
+        Item(id: "Zoom in", image: "plus.magnifyingglass") { $0.zoom(true) }
+    ]
+    private static let clicking = Item(id: "Click", image: "cursorarrow.click") { $0.click() }
+
     var body: some View {
         GeometryReader { proxy in
-            let shown = Array(Self.items.prefix(short ? 12 : 16))
+            // Scrolling comes first because it is used most.
+            let shown = Self.scrolling + (short ? [Self.clicking] + Self.items.prefix(12) : Self.zooming + Self.items)
             let columns = short ? 3 : 4
             let rows = shown.count / columns
             let gap = 6.0
@@ -66,7 +77,7 @@ struct ShortcutsPane: View {
     private func button(_ item: Item, _ w: Double, _ h: Double) -> some View {
         let on = app.dragging && item.id == (app.carrying ? "Drag" : "Highlight")
         let name = !on ? item.id : app.carrying ? "Drop" : "Stop highlight"
-        return Button { item.run(app) } label: {
+        return Button { if app.accepts(item.id) { item.run(app) } } label: {
             VStack(spacing: 2) {
                 if h > 58 { Image(systemName: item.image).font(.system(size: min(30, h * 0.34), weight: .bold)) }
                 Text(name)
@@ -79,7 +90,7 @@ struct ShortcutsPane: View {
             .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 12))
             .foregroundStyle(on ? look.onAccent : look.ink)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TouchStyle(app: app))
         .accessibilityLabel(name)
     }
 }

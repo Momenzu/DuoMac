@@ -18,7 +18,9 @@ So I made DuoMac with help from AI. I'm sharing it for anyone who has the same t
 - **Moves by head turning.** Turn your head a little and the pointer drifts that way.
 - **Magnifies.** Up to 12 times, following the pointer, with a large bright ring around it.
 - **Reads aloud** what the pointer is on.
-- **Uses big, high-contrast keys** in four color themes.
+- **Uses big, high-contrast keys** in six color themes.
+- **Works with one hand.** The buttons move to your left or right side. "Steadier touch" ignores brushes and accidental double presses.
+- **Is easier on light-sensitive eyes.** "Softer light" calms the colors and darkens and warms the Mac's picture. It can also turn white windows dark.
 - **Has one-tap shortcuts** for copy, paste, highlight, drag, screenshot and more.
 - **Changes layout** when an iPhone Duo is folded, opened, held like a book or closed.
 
@@ -99,9 +101,18 @@ It asks for each command five times. Say it however it comes out. Any sound work
 ## By touch
 
 - Slide on the picture to move the pointer. Tap to click. Press and hold to right-click. Pinch to zoom.
+- To scroll: choose Shortcuts, then Scroll up or Scroll down.
 - To drag: put the pointer on something, choose Drag, slide, then choose Drop. You don't need to keep your finger down.
 - To highlight: put the pointer at the start, choose Highlight, then tap where it should end.
 - For other shortcuts: tap command, shift, option or control. It stays on. Then tap the letter.
+
+## Settings that may help
+
+Choose the gear in DuoMac.
+
+- **Light sensitivity:** turn on Softer light. You can also say "softer light" or "normal light".
+- **Hands:** choose left hand or right hand only. Turn on Steadier touch if your hands shake or brush the screen.
+- **Seeing:** change the colors, the magnification and the size of the pointer ring.
 
 ## What it can't do
 

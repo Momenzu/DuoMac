@@ -4,6 +4,7 @@ import AVFoundation
 /// The Mac's screen, magnified around the pointer.
 struct ScreenPane: View {
     @ObservedObject var app: Controller
+    @ObservedObject var cursor: Cursor
     @ObservedObject var link: MacLink
     @ObservedObject var prefs: Prefs
     let look: Look
@@ -18,6 +19,7 @@ struct ScreenPane: View {
     @GestureState private var touching = false
     @State private var touchPoint = CGPoint.zero
     @State private var held = false
+    @State private var touchStart = Date()
 
     private var showing: Bool { link.hasPicture || app.demo }
 
@@ -27,20 +29,21 @@ struct ScreenPane: View {
             let fit = Viewport.fitted(aspect: link.aspect, in: view)
             let zoom = prefs.fillScreen ? max(prefs.zoom, Viewport.fillZoom(fitted: fit, in: view)) : prefs.zoom
             let content = CGSize(width: fit.width * zoom, height: fit.height * zoom)
-            let corner = Viewport.offset(view: view, content: content, pointer: app.pointer)
+            let corner = Viewport.offset(view: view, content: content, pointer: cursor.point)
             ZStack(alignment: .topLeading) {
                 look.back
-                Group {
-                    if app.demo { DemoPicture() } else { VideoSurface(layer: link.layer) }
-                }
+                VideoSurface(layer: link.layer)
+                    .onAppear { if app.demo { link.showDemo() } }
                 .frame(width: fit.width, height: fit.height)
+                .overlay { if prefs.gentle { shade } }
                 .scaleEffect(zoom, anchor: .topLeading)
                 .offset(x: corner.x, y: corner.y)
                 .opacity(showing ? 1 : 0)
                 if showing {
-                    PointerRing(size: prefs.ring, progress: app.dwellProgress, holding: app.dragging)
-                        .position(x: corner.x + app.pointer.x * content.width,
-                                  y: corner.y + app.pointer.y * content.height)
+                    PointerRing(size: prefs.ring, progress: cursor.dwell, holding: app.dragging,
+                                soft: prefs.gentle ? look.ink : nil)
+                        .position(x: corner.x + cursor.point.x * content.width,
+                                  y: corner.y + cursor.point.y * content.height)
                         .allowsHitTesting(false)
                 } else {
                     Text(waiting)
@@ -54,19 +57,25 @@ struct ScreenPane: View {
             .contentShape(Rectangle())
             .gesture(SpatialTapGesture().onEnded { tap in
                 // Lifting off after a hold must not also click, or the menu would close.
-                if !held { press(at: tap.location, corner: corner, content: content, right: false) }
+                if !held, !prefs.steady { press(at: tap.location, corner: corner, content: content, right: false) }
             })
             // Remembers where the finger is, because a hold doesn't report its position.
             .simultaneousGesture(DragGesture(minimumDistance: 0)
                 .updating($touching) { _, on, _ in on = true }
-                .onChanged { touchPoint = $0.startLocation })
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.6, maximumDistance: 12).onEnded { _ in
+                .onChanged { touchPoint = $0.startLocation }
+                .onEnded { d in
+                    // A shaky tap wanders a little. Steadier touch accepts it, and uses where it began.
+                    guard prefs.steady, !held, !pinching, hypot(d.translation.width, d.translation.height) < 24,
+                          app.accepts("picture", timed: false) else { return }
+                    press(at: d.startLocation, corner: corner, content: content, right: false)
+                })
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.6, maximumDistance: prefs.steady ? 24 : 12).onEnded { _ in
                 guard !pinching else { return }
                 held = true
                 press(at: touchPoint, corner: corner, content: content, right: true)
             })
             // Slide anywhere on the picture to move the pointer, pinch to zoom.
-            .simultaneousGesture(DragGesture(minimumDistance: 10)
+            .simultaneousGesture(DragGesture(minimumDistance: prefs.steady ? 24 : 10)
                 .updating($sliding) { _, on, _ in on = true }
                 .onChanged { d in
                     guard !pinching else { dragged = d.translation; return }
@@ -84,11 +93,28 @@ struct ScreenPane: View {
             .accessibilityElement()
             .accessibilityLabel(showing ? "Mac screen. \(app.caption)" : waiting)
         }
-        .overlay(alignment: .top) { caption }
+        .overlay(alignment: .top) {
+            // Stays while dragging, because letting go is easy to forget.
+            if app.captionShowing || prefs.keepCaption || app.dragging {
+                caption.transition(prefs.gentle ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .clipped()
+        .animation(.easeInOut(duration: 0.3), value: app.captionShowing)
         .onChange(of: touching) { _, on in if on { held = false } }
         .onChange(of: sliding) { _, on in if !on { dragged = .zero } }
         .onChange(of: pinching) { _, on in if !on { zoomStart = nil } }
         .onChange(of: pose) { dragged = .zero; zoomStart = nil }
+    }
+
+    /// Takes the glare out of the Mac's picture. The pointer ring stays on top of it.
+    private var shade: some View {
+        ZStack {
+            if prefs.darkMac { Color.white.blendMode(.difference) }      // white becomes black
+            if prefs.warm { Color(red: 1, green: 0.8, blue: 0.56).blendMode(.multiply) }
+            Color.black.opacity(prefs.dim)
+        }
+        .allowsHitTesting(false)
     }
 
     private var waiting: String {
@@ -119,32 +145,19 @@ struct ScreenPane: View {
     }
 }
 
-/// Stands in for the Mac when checking the layouts in the simulator.
-private struct DemoPicture: View {
-    var body: some View {
-        Canvas { c, size in
-            c.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.blue))
-            for x in 0..<16 {
-                for y in 0..<10 where (x + y) % 2 == 0 {
-                    c.fill(Path(CGRect(x: size.width * Double(x) / 16, y: size.height * Double(y) / 10,
-                                       width: size.width / 16, height: size.height / 10)), with: .color(.teal))
-                }
-            }
-        }
-    }
-}
-
 /// Black and yellow together stay visible over light and dark windows alike.
 private struct PointerRing: View {
     let size: Double
     let progress: Double
     let holding: Bool
+    /// A calmer color, for light sensitivity.
+    let soft: Color?
 
     var body: some View {
         ZStack {
             Circle().stroke(.black, lineWidth: 14)
-            Circle().stroke(holding ? .red : .yellow, lineWidth: 7)
-            Circle().trim(from: 0, to: progress).stroke(.green, lineWidth: 14).rotationEffect(.degrees(-90))
+            Circle().stroke(holding ? .red : soft ?? .yellow, lineWidth: 7)
+            Circle().trim(from: 0, to: progress).stroke(soft == nil ? Color.green : Color(red: 0.25, green: 0.55, blue: 0.3), lineWidth: 14).rotationEffect(.degrees(-90))
         }
         .frame(width: size, height: size)
     }

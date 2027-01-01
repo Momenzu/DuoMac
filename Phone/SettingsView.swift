@@ -25,12 +25,30 @@ struct SettingsView: View {
                     dial("Magnification", $prefs.zoom, 1...12, 0.5, "%.1f times")
                     Toggle("Always fill the screen. Turn off to see the whole Mac at once", isOn: $prefs.fillScreen)
                     dial("Pointer ring size", $prefs.ring, 40...220, 10, "%.0f")
+                    Toggle("Keep messages on the screen. Off, they slide away after a few seconds", isOn: $prefs.keepCaption)
                     Toggle("Read out what I point at", isOn: $prefs.readPointer)
                     dial("Speaking speed", $prefs.speechRate, 0.3...0.65, 0.05, "%.2f")
+                    title("Light sensitivity")
+                    Toggle("Softer light. Calmer colors and a darker Mac picture", isOn: Binding(
+                        get: { prefs.gentle }, set: { prefs.setGentle($0) }))
+                    if prefs.gentle {
+                        dial("Darken the picture", $prefs.dim, 0...0.8, 0.1, "%.1f")
+                        Toggle("Warmer picture, with less blue", isOn: $prefs.warm)
+                        Toggle("Turn white windows dark. Photos will look odd", isOn: $prefs.darkMac)
+                    }
+                    title("Hands")
+                    Text("Where should the buttons be?")
+                    hand("Use both hands", .both)
+                    hand("Left hand only", .left)
+                    hand("Right hand only", .right)
+                    Toggle("Steadier touch. Ignores brushes and accidental double presses", isOn: $prefs.steady)
+                    if prefs.steady {
+                        dial("How long to hold a button", $prefs.steadyHold, 0...1, 0.1, "%.1f seconds")
+                    }
                     title("Pointing")
                     Toggle("Click when the pointer rests", isOn: $prefs.dwell)
                     dial("Rest time before clicking", $prefs.dwellTime, 0.4...5, 0.2, "%.1f seconds")
-                    dial("Trackpad speed", $prefs.pointerSpeed, 0.5...6, 0.25, "%.2f")
+                    dial("Pointer speed", $prefs.pointerSpeed, 0.5...6, 0.25, "%.2f")
                     dial("Head pointer speed", $prefs.headSpeed, 0.2...4, 0.2, "%.1f")
                     Toggle("Head pointer: swap left and right", isOn: $prefs.headFlipX)
                     Toggle("Head pointer: swap up and down", isOn: $prefs.headFlipY)
@@ -52,6 +70,11 @@ struct SettingsView: View {
             }
         }
         .onDisappear { app.stopTeaching(); app.applyPrefs() }
+    }
+
+    private func hand(_ name: String, _ h: Pose.Hand) -> some View {
+        Button { prefs.hand = h } label: { BigLabel(name, look: look, filled: prefs.hand == h) }
+            .accessibilityAddTraits(prefs.hand == h ? .isSelected : [])
     }
 
     private func title(_ t: String) -> some View {
