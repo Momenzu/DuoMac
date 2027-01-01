@@ -56,7 +56,7 @@ final class Prefs: ObservableObject {
     // Hands
     @AppStorage("hand") private var handIndex = 0
     @AppStorage("steady") var steady = false
-    @AppStorage("steadyHold") var steadyHold = 0.2
+    @AppStorage("steadyHold") var steadyHold = 0.0
 
     var hand: Pose.Hand {
         get { Pose.Hand(rawValue: handIndex) ?? .both }
@@ -77,6 +77,8 @@ final class Prefs: ObservableObject {
     }
 
     /// One switch for a day when everything is harder. Your usual settings come back afterwards.
+    /// It only makes things calmer: it must never click by itself, ask for longer presses, add extra steps,
+    /// or change how the pointer moves.
     func setHardDay(_ on: Bool) {
         guard on != hardDay else { return }
         if on {
@@ -85,15 +87,11 @@ final class Prefs: ObservableObject {
             beforeHardDay = (try? JSONEncoder().encode(now)) ?? Data()
             setGentle(true)
             steady = true
-            dwell = true
-            careful = true
+            steadyHold = 0
+            dwell = false
             keepCaption = true
             pane = "keys"
-            dwellTime = max(dwellTime, 2)
             pause = max(pause, 2.6)
-            ring = max(ring, 130)
-            zoom = max(zoom, 3)
-            pointerSpeed = min(pointerSpeed, 1.25)
             speechRate = min(speechRate, 0.45)
         } else if let old = Setup.read(beforeHardDay) {
             apply(old, routines: false)

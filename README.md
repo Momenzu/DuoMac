@@ -117,7 +117,7 @@ Choose the gear in DuoMac.
 - **Hands:** choose left hand or right hand only. Turn on Steadier touch if your hands shake or brush the screen.
 - **Seeing:** change the colors, the magnification and the size of the pointer ring.
 
-- **Hard day:** one button, or say "hard day". It gives you softer light, steadier touch, big keys and more time. Say "normal day" to get your own settings back.
+- **Hard day:** one button, or say "hard day". It gives you softer light, steadier touch, big keys and more time to speak. Nothing clicks by itself. Say "normal day" to get your own settings back.
 - **One sound, many steps:** put several steps behind one word, hum or other sound, such as opening Mail and starting a message.
 - **Ask before I click:** asks yes or no before clicking things like Send, Delete or Buy. It checks the button's name, so it can't catch buttons without one, and it doesn't check keys such as Return.
 - **Open my mouth to click:** works with the head pointer. It learns how your mouth rests first, so keep it relaxed for the first few seconds.

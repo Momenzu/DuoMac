@@ -12,6 +12,8 @@ final class ScreenReader {
 
     private let queue = DispatchQueue(label: "duomac.reader", qos: .userInitiated)
     /// Kept apart, so a frozen app being watched can't hold up a click.
+    /// Also apart, so reading something slow can't hold up a click.
+    private let checking = DispatchQueue(label: "duomac.check", qos: .userInteractive)
     private let watching = DispatchQueue(label: "duomac.watch", qos: .utility)
 
     func describe(at p: CGPoint, _ done: @escaping (String) -> Void) {
@@ -32,9 +34,9 @@ final class ScreenReader {
 
     /// The name of what is here, if clicking it could send, buy or delete something.
     func risky(at p: CGPoint, _ done: @escaping (String?) -> Void) {
-        queue.async {
+        checking.async {
             let system = AXUIElementCreateSystemWide()
-            AXUIElementSetMessagingTimeout(system, 0.5)
+            AXUIElementSetMessagingTimeout(system, 0.25)
             var hit: AXUIElement?
             var name: String?
             if AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success {

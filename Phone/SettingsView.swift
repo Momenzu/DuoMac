@@ -15,7 +15,7 @@ struct SettingsView: View {
                     Button { app.setHardDay(!prefs.hardDay) } label: {
                         BigLabel(prefs.hardDay ? "Hard day is on. Tap for your usual settings" : "Hard day", look: look, filled: prefs.hardDay)
                     }
-                    Text("Calmer light, steadier touch and more time, all at once. You can also say hard day, or normal day.")
+                    Text("Calmer light, steadier touch and more time to speak, all at once. Nothing clicks by itself. You can also say hard day, or normal day.")
                     NavigationLink { TeachView(app: app, voice: voice, look: look) } label: {
                         BigLabel("Teach it my voice", look: look, filled: true)
                     }
@@ -77,7 +77,12 @@ struct SettingsView: View {
                 .padding(22)
             }
             .background(look.back).foregroundStyle(look.ink).tint(look.accent)
-            .toolbar { Button("Done") { dismiss() }.font(.system(size: 28, weight: .bold)) }
+            .toggleStyle(BigToggle(look: look))
+            .safeAreaInset(edge: .bottom) {
+                Button { dismiss() } label: { BigLabel("Done", look: look, filled: true) }
+                    .padding(.horizontal, 22).padding(.vertical, 10)
+                    .background(look.back)
+            }
             .confirmationDialog("Unpair this Mac?", isPresented: $unpairing) {
                 Button("Unpair", role: .destructive) { dismiss(); app.link.setPairing(nil) }
             }
@@ -196,6 +201,31 @@ struct FixView: View {
     private func choose(_ text: String) {
         app.correct(to: text)
         dismiss()
+    }
+}
+
+/// The whole row is the switch, so there is no small target to hit.
+struct BigToggle: ToggleStyle {
+    let look: Look
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                configuration.label.multilineTextAlignment(.leading)
+                Text(configuration.isOn ? "On" : "Off").font(.system(size: 30, weight: .heavy))
+                    .padding(.horizontal, 22).padding(.vertical, 6)
+                    .background(configuration.isOn ? look.accent : look.back, in: Capsule())
+                    .foregroundStyle(configuration.isOn ? look.onAccent : look.ink)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(look.key, in: RoundedRectangle(cornerRadius: 14))
+            .foregroundStyle(look.ink)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isToggle)
+        .accessibilityValue(configuration.isOn ? "On" : "Off")
     }
 }
 

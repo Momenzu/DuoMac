@@ -10,7 +10,8 @@ struct ScreenPane: View {
     let look: Look
     let inset: Pose.Edges
     let pose: Pose.Kind
-    @State private var dragged = CGSize.zero
+    /// How far the finger had slid at the last update. Nil until a slide begins.
+    @State private var dragged: CGSize?
     @State private var zoomStart: Double?
     // iOS resets these even when a touch is cut short, for example by folding the phone.
     // onEnded isn't called then, which used to leave a pinch "in progress" and block sliding.
@@ -36,10 +37,11 @@ struct ScreenPane: View {
                 VideoSurface(layer: link.layer)
                     .onAppear { if app.demo { link.showDemo() } }
                 .frame(width: fit.width, height: fit.height)
-                .overlay { if prefs.gentle { shade } }
                 .scaleEffect(zoom, anchor: .topLeading)
                 .offset(x: corner.x, y: corner.y)
                 .opacity(showing ? 1 : 0)
+                // Over the visible part only, which is much less work than shading the whole magnified picture.
+                if prefs.gentle, showing { shade }
                 if showing {
                     PointerRing(size: prefs.ring, progress: cursor.dwell, holding: app.dragging,
                                 soft: prefs.gentle ? look.ink : nil)
@@ -66,22 +68,25 @@ struct ScreenPane: View {
                 .onChanged { touchPoint = $0.startLocation }
                 .onEnded { d in
                     // A shaky tap wanders a little. Steadier touch accepts it, and uses where it began.
-                    guard prefs.steady, !held, !pinching, hypot(d.translation.width, d.translation.height) < 24,
+                    guard prefs.steady, !held, !pinching, hypot(d.translation.width, d.translation.height) < 16,
                           app.accepts("picture", timed: false) else { return }
                     press(at: d.startLocation, corner: corner, content: content, right: false)
                 })
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.6, maximumDistance: prefs.steady ? 24 : 12).onEnded { _ in
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.6, maximumDistance: prefs.steady ? 16 : 12).onEnded { _ in
                 guard !pinching else { return }
                 held = true
                 press(at: touchPoint, corner: corner, content: content, right: true)
             })
             // Slide anywhere on the picture to move the pointer, pinch to zoom.
-            .simultaneousGesture(DragGesture(minimumDistance: prefs.steady ? 24 : 10)
+            .simultaneousGesture(DragGesture(minimumDistance: prefs.steady ? 16 : 10)
                 .updating($sliding) { _, on, _ in on = true }
                 .onChanged { d in
                     guard !pinching else { dragged = d.translation; return }
-                    let dx = Double(d.translation.width - dragged.width), dy = Double(d.translation.height - dragged.height)
+                    // Counts from where the slide was noticed, so the pointer doesn't jump at the start.
+                    let from = dragged ?? d.translation
+                    let dx = Double(d.translation.width - from.width), dy = Double(d.translation.height - from.height)
                     dragged = d.translation
+                    guard dx != 0 || dy != 0 else { return }
                     app.move(dx * prefs.pointerSpeed, dy * prefs.pointerSpeed)
                 })
             .simultaneousGesture(MagnifyGesture()
@@ -103,9 +108,9 @@ struct ScreenPane: View {
         .clipped()
         .animation(.easeInOut(duration: 0.3), value: app.captionShowing)
         .onChange(of: touching) { _, on in if on { held = false } }
-        .onChange(of: sliding) { _, on in if !on { dragged = .zero } }
+        .onChange(of: sliding) { _, on in if !on { dragged = nil } }
         .onChange(of: pinching) { _, on in if !on { endPinch() } }
-        .onChange(of: pose) { dragged = .zero; endPinch() }
+        .onChange(of: pose) { dragged = nil; endPinch() }
     }
 
     private func endPinch() {
@@ -114,13 +119,15 @@ struct ScreenPane: View {
     }
 
     /// Takes the glare out of the Mac's picture. The pointer ring stays on top of it.
-    private var shade: some View {
-        ZStack {
-            if prefs.darkMac { Color.white.blendMode(.difference) }      // white becomes black
-            if prefs.warm { Color(red: 1, green: 0.8, blue: 0.56).blendMode(.multiply) }
-            Color.black.opacity(prefs.dim)
+    @ViewBuilder private var shade: some View {
+        let light = 1 - prefs.dim
+        if prefs.darkMac { Color.white.blendMode(.difference).allowsHitTesting(false) }      // white becomes black
+        if prefs.warm {
+            // Warms and darkens in one step, because this is redrawn with every picture.
+            Color(red: light, green: 0.8 * light, blue: 0.56 * light).blendMode(.multiply).allowsHitTesting(false)
+        } else {
+            Color.black.opacity(prefs.dim).allowsHitTesting(false)
         }
-        .allowsHitTesting(false)
     }
 
     private var waiting: String {
@@ -141,7 +148,7 @@ struct ScreenPane: View {
     private var caption: some View {
         Text(app.caption)
             .font(.system(size: 26, weight: .bold))
-            .lineLimit(1).minimumScaleFactor(0.7).truncationMode(.tail)
+            .lineLimit(3).minimumScaleFactor(0.7).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 6)
             .padding(.leading, max(14, inset.left)).padding(.trailing, max(14, inset.right))

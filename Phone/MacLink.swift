@@ -57,7 +57,32 @@ final class MacLink: ObservableObject {
         }
     }
 
-    func send(_ m: ClientMessage) { queue.async { self.write(m) } }
+    func send(_ m: ClientMessage) {
+        #if targetEnvironment(simulator)
+        if pairing == nil { pretend(m); return }
+        #endif
+        queue.async { self.write(m) }
+    }
+
+    #if targetEnvironment(simulator)
+    /// Simulator only: answers the way a Mac would, so every feature can be tried without one.
+    private func pretend(_ m: ClientMessage) {
+        var back = ServerMessage(.spoken)
+        switch m.kind {
+        case .click where m.careful == true && m.right != true:
+            back = ServerMessage(.confirm)
+            back.text = "Send"
+            back.x = 0.6
+            back.y = 0.6
+        case .click where m.right != true: back.text = "Practice Mac: clicked"
+        case .press: back.text = "Practice Mac: clicked \(m.text ?? "")"
+        case .open: back.text = "Practice Mac: opened \(m.text ?? "")"
+        case .changes: back.text = "Practice Mac: Mail is asking something: Save this draft?"
+        default: return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.onMessage?(back) }
+    }
+    #endif
 
     // MARK: Connecting
 

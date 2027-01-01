@@ -14,7 +14,7 @@ struct RoutinesView: View {
     @State private var problem: String?
 
     private static let common = ["copy", "paste", "select all", "new line", "press tab", "scroll down", "click",
-                                 "double click", "start typing", "read this", "wait"]
+                                 "double click", "start typing", "read this", "what happened", "wait"]
 
     var body: some View {
         ScrollView {

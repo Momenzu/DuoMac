@@ -134,7 +134,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         guard prefs.steady else { return true }
         let now = Date()
         if timed, now.timeIntervalSince(touchDown) < prefs.steadyHold { return false }
-        guard now.timeIntervalSince(lastTouch.at) >= (id == lastTouch.id ? 0.6 : 0.25) else { return false }
+        guard now.timeIntervalSince(lastTouch.at) >= (id == lastTouch.id ? 0.35 : 0.12) else { return false }
         lastTouch = (id, now)
         return true
     }
@@ -285,7 +285,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     /// Hover-to-click: after a move, resting in one place long enough clicks once.
     private func tick() {
         let drift = hypot(pointer.x - restPoint.x, pointer.y - restPoint.y)
-        if drift > (prefs.steady ? 0.02 : 0.008) {     // a shaky hand still counts as resting
+        if drift > (prefs.steady ? 0.012 : 0.008) {     // a shaky hand still counts as resting
             restPoint = pointer
             restSince = Date()
         }
@@ -294,7 +294,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             needsReading = false
             if prefs.readPointer { readHere() }
         }
-        let active = prefs.dwell && armed && !dragging && asking == nil && link.phase == .connected
+        let active = prefs.dwell && armed && !dragging && asking == nil && (link.phase == .connected || demo)
         let progress = active ? min(1, max(0, still - 0.3) / max(0.3, prefs.dwellTime)) : 0
         if abs(progress - dwellProgress) > 0.001 { dwellProgress = progress }
         if progress >= 1 { click() }
@@ -348,7 +348,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         asking = nil
         armed = false
         guard yes else { speak("Left it alone"); return }
-        guard link.phase == .connected else { speak("Your Mac isn't connected, so I didn't click it"); return }
+        guard link.phase == .connected || demo else { speak("Your Mac isn't connected, so I didn't click it"); return }
         guard let place = q.place else {
             var m = ClientMessage(.press)
             m.text = q.name
@@ -370,7 +370,8 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     func setHardDay(_ on: Bool) {
         prefs.setHardDay(on)
         applyPrefs()
-        speak(on ? "Hard day settings are on. Take your time." : "Your usual settings are back")
+        armed = false
+        speak(on ? "Hard day is on. No automatic clicks." : "Your usual settings are back")
     }
 
     private func endRoutine() {
