@@ -78,6 +78,11 @@ final class MacLink: ObservableObject {
         case .press: back.text = "Practice Mac: clicked \(m.text ?? "")"
         case .open: back.text = "Practice Mac: opened \(m.text ?? "")"
         case .changes: back.text = "Practice Mac: Mail is asking something: Save this draft?"
+        case .web: back.text = "Practice Mac: \(m.key ?? "browser") \(m.text ?? "")"
+        case .marks:
+            back = ServerMessage(.marks)
+            let a = m.area ?? [0, 0, 1, 1]
+            back.marks = (0..<12).map { Mark(x: a[0] + a[2] * (0.15 + 0.23 * Double($0 % 4)), y: a[1] + a[3] * (0.3 + 0.25 * Double($0 / 4)), name: "Button \($0 + 1)") }
         default: return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { self.onMessage?(back) }

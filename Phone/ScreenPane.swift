@@ -48,6 +48,17 @@ struct ScreenPane: View {
                         .position(x: corner.x + cursor.point.x * content.width,
                                   y: corner.y + cursor.point.y * content.height)
                         .allowsHitTesting(false)
+                    // On top of the ring, so it never hides one.
+                    ForEach(Array(app.marks.enumerated()), id: \.offset) { i, m in
+                        Text("\(i + 1)")
+                            .font(.system(size: 26, weight: .heavy)).monospacedDigit()
+                            .padding(.horizontal, 8).padding(.vertical, 2)
+                            .background(look.accent, in: RoundedRectangle(cornerRadius: 8))
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.black, lineWidth: 2))
+                            .foregroundStyle(look.onAccent)
+                            .position(x: corner.x + m.x * content.width, y: corner.y + m.y * content.height)
+                            .allowsHitTesting(false)
+                    }
                 } else {
                     Text(waiting)
                         .font(.system(size: 34, weight: .heavy))
@@ -57,6 +68,7 @@ struct ScreenPane: View {
             }
             .frame(width: view.width, height: view.height, alignment: .topLeading)
             .clipped()
+            .onChange(of: visible(view, corner, content), initial: true) { _, part in app.seen = part }
             .contentShape(Rectangle())
             .gesture(SpatialTapGesture().onEnded { tap in
                 // Lifting off after a hold must not also click, or the menu would close.
@@ -101,7 +113,7 @@ struct ScreenPane: View {
         }
         .overlay(alignment: .top) {
             // Stays while dragging, because letting go is easy to forget.
-            if app.captionShowing || prefs.keepCaption || app.dragging {
+            if app.captionShowing || (prefs.keepCaption && app.marks.isEmpty) || app.dragging {
                 caption.transition(prefs.gentle ? .opacity : .move(edge: .top).combined(with: .opacity))
             }
         }
@@ -111,6 +123,13 @@ struct ScreenPane: View {
         .onChange(of: sliding) { _, on in if !on { dragged = nil } }
         .onChange(of: pinching) { _, on in if !on { endPinch() } }
         .onChange(of: pose) { dragged = nil; endPinch() }
+    }
+
+    private func visible(_ view: CGSize, _ corner: CGPoint, _ content: CGSize) -> CGRect {
+        guard content.width > 0, content.height > 0 else { return CGRect(x: 0, y: 0, width: 1, height: 1) }
+        return CGRect(x: -corner.x / content.width, y: -corner.y / content.height,
+                      width: view.width / content.width, height: view.height / content.height)
+            .intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
     }
 
     private func endPinch() {
@@ -142,7 +161,10 @@ struct ScreenPane: View {
         if link.phase == .taken, !app.demo { link.connect(); return }
         guard showing, content.width > 0, content.height > 0 else { return }
         let x = (p.x - corner.x) / content.width, y = (p.y - corner.y) / content.height
-        if (0...1).contains(x), (0...1).contains(y) { app.point(at: CGPoint(x: x, y: y), click: true, right: right) }
+        if (0...1).contains(x), (0...1).contains(y) {
+            let p = CGPoint(x: x, y: y)
+            app.point(at: app.nearest(to: p, aspect: link.aspect) ?? p, click: true, right: right)
+        }
     }
 
     private var caption: some View {

@@ -14,7 +14,7 @@ struct RoutinesView: View {
     @State private var problem: String?
 
     private static let common = ["copy", "paste", "select all", "new line", "press tab", "scroll down", "click",
-                                 "double click", "start typing", "read this", "what happened", "wait"]
+                                 "double click", "start typing", "read this", "what happened", "show numbers", "wait"]
 
     var body: some View {
         ScrollView {
@@ -63,6 +63,7 @@ struct RoutinesView: View {
         row("Click this button", "click ")
         row("Type these words", "type ")
         row("Say these words aloud", "say ")
+        row("Do this request", "")
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 10)], spacing: 10) {
             ForEach(Self.common, id: \.self) { c in Button { add(c) } label: { BigLabel(c, look: look) } }
         }
@@ -86,6 +87,7 @@ struct RoutinesView: View {
     }
 
     private func add(_ step: String) {
+        guard Routine.understands(step) else { problem = "I don't know how to do \(step)"; app.speak(problem ?? ""); return }
         guard steps.count < Routine.maxSteps else { problem = "That's the most steps it can hold"; return }
         problem = nil
         steps.append(step)

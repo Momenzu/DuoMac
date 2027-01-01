@@ -81,6 +81,58 @@ final class ScreenReader {
         }
     }
 
+    private static let chromium: Set<String> = ["com.google.Chrome", "com.microsoft.edgemac", "com.brave.Browser", "company.thebrowser.Browser"]
+    private static let clickable: Set<String> = [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole, kAXPopUpButtonRole, kAXCheckBoxRole]
+
+    /// Everything in this part of the screen that can be clicked, in reading order.
+    func clickables(in area: CGRect, _ done: @escaping ([(CGPoint, String)]) -> Void) {
+        guard let app = NSWorkspace.shared.frontmostApplication else { done([]); return }
+        let browser = Self.chromium.contains(app.bundleIdentifier ?? "")
+        queue.async {
+            let root = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(root, 0.5)
+            AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            // These browsers only describe a page once asked to, and then need a moment.
+            if browser { AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
+            var found = Self.clickables(root, in: area)
+            if browser, found.count < 12 {
+                Thread.sleep(forTimeInterval: 0.7)
+                found = Self.clickables(root, in: area)
+            }
+            DispatchQueue.main.async { done(found) }
+        }
+    }
+
+    private static func clickables(_ root: AXUIElement, in area: CGRect) -> [(CGPoint, String)] {
+        var todo: [(AXUIElement, CGRect)] = []
+        if let w = element(root, kAXFocusedWindowAttribute) { todo.append((w, area)) }
+        if let m = element(root, kAXMenuBarAttribute) { todo.append((m, area)) }
+        var found: [(CGPoint, String)] = []
+        let deadline = Date().addingTimeInterval(2)
+        var i = 0
+        while i < todo.count, i < 5000, found.count < Mark.most * 3, Date() < deadline {
+            let (e, clip) = todo[i]
+            i += 1
+            let role = string(e, kAXRoleAttribute) ?? ""
+            var inside = clip
+            if let f = frame(e), f.width > 0, f.height > 0 {
+                let seen = f.intersection(clip)
+                if seen.isNull || seen.width < 4 || seen.height < 4 { continue }      // scrolled or moved out of view
+                if role == kAXScrollAreaRole || role == "AXWebArea" { inside = seen }
+                let whole = f.width * f.height > area.width * area.height * 0.5      // a page, not a button
+                if !whole, canPress(e) || clickable.contains(role) {
+                    let p = CGPoint(x: seen.midX, y: seen.midY)
+                    if !found.contains(where: { hypot($0.0.x - p.x, $0.0.y - p.y) < 14 }) {
+                        found.append((p, String(label(e, withValue: false).prefix(60))))
+                    }
+                }
+            }
+            if role != kAXMenuItemRole || i < 400 { todo.append(contentsOf: children(e).map { ($0, inside) }) }
+        }
+        let row = { (p: CGPoint) in (p.y / 24).rounded() }
+        return Array(found.sorted { row($0.0) != row($1.0) ? row($0.0) < row($1.0) : $0.0.x < $1.0.x }.prefix(Mark.most))
+    }
+
     func press(_ wanted: String, careful: Bool, _ done: @escaping (Outcome) -> Void) {
         let app = NSWorkspace.shared.frontmostApplication
         queue.async {

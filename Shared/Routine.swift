@@ -20,7 +20,7 @@ struct Routine: Codable, Identifiable, Equatable {
     static func pause(after step: String) -> Double {
         if Similarity.normalize(step) == "wait" { return 2 }
         switch VoiceCommand.parse(step, dictating: false) {
-        case .open: return 2
+        case .open, .web: return 4
         case .press: return 1
         case .say(let t): return 1.5 + Double(t.count) * 0.1
         default: return 0.5

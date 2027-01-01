@@ -14,6 +14,7 @@ struct ControlPane: View {
     let big: Bool
     @State private var settings = false
     @State private var fixing = false
+    @State private var asking = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -35,6 +36,7 @@ struct ControlPane: View {
         .buttonStyle(TouchStyle(app: app))
         .sheet(isPresented: $settings) { SettingsView(app: app, voice: voice, prefs: prefs, look: look) }
         .sheet(isPresented: $fixing) { FixView(app: app, voice: voice, look: look) }
+        .sheet(isPresented: $asking) { RequestView(app: app, look: look) }
     }
 
     /// Two columns, so every icon stays tall enough to see and hit.
@@ -100,9 +102,12 @@ struct ControlPane: View {
 
     private var talk: some View {
         VStack(spacing: 6) {
-            wide(!voice.listening ? "Start listening" : voice.hearing ? "Hearing you" : "Listening. Tap to stop",
-                 on: voice.listening) { app.toggleListening() }
-            Text(app.heard.isEmpty ? "Try: click, open Safari, scroll down, read this" : "Heard: \(app.heard)")
+            HStack(spacing: 6) {
+                wide(!voice.listening ? "Start listening" : voice.hearing ? "Hearing you" : "Listening. Tap to stop",
+                     on: voice.listening) { app.toggleListening() }
+                wide("Write a request") { asking = true }
+            }
+            Text(app.heard.isEmpty ? "Try: show numbers, open Safari, or find a teddy bear on Amazon" : "Heard: \(app.heard)")
                 .font(.system(size: 28, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {

@@ -204,6 +204,42 @@ struct FixView: View {
     }
 }
 
+/// The same requests as by voice, for when speaking is hard or isn't understood.
+struct RequestView: View {
+    @ObservedObject var app: Controller
+    let look: Look
+    @Environment(\.dismiss) private var dismiss
+    @State private var request = ""
+
+    private static let ready = ["show numbers", "what happened", "read this", "go to google", "go to youtube", "go to amazon"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("What should I do?").font(.system(size: 36, weight: .heavy)).accessibilityAddTraits(.isHeader)
+                Text("For example, find a teddy bear on Amazon.")
+                TextField("Write it here", text: $request)
+                    .font(.system(size: 30)).padding(16)
+                    .background(look.key, in: RoundedRectangle(cornerRadius: 12))
+                    .submitLabel(.go).onSubmit { go(request) }
+                Button { go(request) } label: { BigLabel("Do it", look: look, filled: true) }
+                Button { dismiss() } label: { BigLabel("Cancel", look: look) }
+                ForEach(Self.ready, id: \.self) { r in Button { go(r) } label: { BigLabel(r, look: look) } }
+            }
+            .font(.system(size: 28, weight: .semibold))
+            .padding(22)
+        }
+        .background(look.back).foregroundStyle(look.ink)
+    }
+
+    private func go(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        dismiss()
+        app.run(t, dictating: false)
+    }
+}
+
 /// The whole row is the switch, so there is no small target to hit.
 struct BigToggle: ToggleStyle {
     let look: Look

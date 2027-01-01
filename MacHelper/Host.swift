@@ -299,6 +299,7 @@ final class Host: ObservableObject {
         case .quality: screen?.setSharp(m.sharp ?? true)
         case .changes: recount()
         case .open: openApp(m.text ?? "")
+        case .web: openPage(m.text ?? "", in: m.key)
         case .describe:
             reader.describe(at: input.position) { [weak self] text in self?.say(text, kind: .spoken) }
         default:
@@ -328,6 +329,17 @@ final class Host: ObservableObject {
         case .scroll: input.scroll(dx: m.dx ?? 0, dy: m.dy ?? 0)
         case .key: input.key(m.key ?? "", mods: m.mods ?? [])
         case .text: input.type(m.text ?? "")
+        case .marks:
+            let b = input.bounds
+            var area = b
+            if let a = m.area, a.count == 4, a.allSatisfy(\.isFinite) {
+                area = CGRect(x: b.minX + a[0] * b.width, y: b.minY + a[1] * b.height, width: a[2] * b.width, height: a[3] * b.height).intersection(b)
+            }
+            reader.clickables(in: area) { [weak self] found in
+                var back = ServerMessage(.marks)
+                back.marks = found.map { Mark(x: ($0.0.x - b.minX) / b.width, y: ($0.0.y - b.minY) / b.height, name: $0.1) }
+                self?.send(back)
+            }
         case .erase:
             for _ in 0..<min(max(m.count ?? 0, 0), 2000) { input.key("delete", mods: []) }
         case .press:
@@ -356,6 +368,25 @@ final class Host: ObservableObject {
             m.y = (spot.y - b.minY) / b.height
         }
         send(m)
+    }
+
+    private func openPage(_ text: String, in browser: String?) {
+        guard let url = Errand.safe(text) else { say("That isn't a web page I can open", ok: false); return }
+        let known = ["chrome": "com.google.Chrome", "safari": "com.apple.Safari", "firefox": "org.mozilla.firefox",
+                     "edge": "com.microsoft.edgemac", "brave": "com.brave.Browser"]
+        let done: (NSRunningApplication?, Error?) -> Void = { [weak self] _, error in
+            guard error != nil else { return }
+            DispatchQueue.main.async { self?.say("The page wouldn't open", ok: false) }
+        }
+        if let browser {
+            guard let id = known[browser], let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
+                say("I couldn't find \(browser.prefix(20)) on your Mac", ok: false)
+                return
+            }
+            NSWorkspace.shared.open([url], withApplicationAt: app, configuration: .init(), completionHandler: done)
+        } else {
+            NSWorkspace.shared.open(url, configuration: .init(), completionHandler: done)
+        }
     }
 
     private func openApp(_ wanted: String) {

@@ -31,6 +31,11 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         didSet { voice.dictating = dictating && asking == nil }
     }
 
+    /// Numbers over everything that can be clicked.
+    @Published private(set) var marks: [Mark] = []
+    /// The part of the Mac's screen in view, from 0 to 1.
+    var seen = CGRect(x: 0, y: 0, width: 1, height: 1)
+
     struct Question: Equatable {
         var name: String
         /// Where it is. Nil when it was asked for by name.
@@ -109,6 +114,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         voice.stop()
         endRoutine()
         asking = nil
+        marks = []
         dragging = false
         link.disconnect()
     }
@@ -172,6 +178,40 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         speak("Right click")
     }
 
+    // MARK: Numbers
+
+    func showNumbers(_ on: Bool) {
+        guard on else { marks = []; speak("Numbers hidden"); return }
+        var m = ClientMessage(.marks)
+        m.area = [seen.minX, seen.minY, seen.width, seen.height]
+        link.send(m)
+        speak("Finding buttons")
+    }
+
+    func pick(_ n: Int) {
+        guard !marks.isEmpty else { speak("Say show numbers first"); return }
+        guard marks.indices.contains(n - 1) else { speak("There's no \(n)"); return }
+        let m = marks[n - 1]
+        speak(m.name.isEmpty ? "\(n)" : "\(n), \(m.name)")
+        point(at: CGPoint(x: m.x, y: m.y), click: true)
+    }
+
+    /// With numbers showing, a tap only has to be near one.
+    func nearest(to p: CGPoint, aspect: Double) -> CGPoint? {
+        let far = { (m: Mark) in hypot(m.x - p.x, (m.y - p.y) / aspect) }
+        guard let m = marks.min(by: { far($0) < far($1) }), far(m) < 0.06 else { return nil }
+        return CGPoint(x: m.x, y: m.y)
+    }
+
+    func open(_ e: Errand) {
+        marks = []
+        var m = ClientMessage(.web)
+        m.text = e.url
+        m.key = e.browser
+        link.send(m)
+        speak(e.saying + ". Say show numbers to choose something")
+    }
+
     private func pointerMoved() {
         armed = true
         needsReading = true
@@ -186,6 +226,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         m.right = right
         m.careful = prefs.careful
         link.send(m)
+        marks = []          // the screen is about to change
     }
 
     func hold(_ down: Bool) {
@@ -240,6 +281,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     }
 
     func scroll(_ dx: Double, _ dy: Double) {
+        marks = []
         var m = ClientMessage(.scroll)
         m.dx = dx
         m.dy = dy
@@ -247,6 +289,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     }
 
     func press(_ key: String, mods extra: [String]? = nil) {
+        marks = []
         var m = ClientMessage(.key)
         m.key = key
         m.mods = extra ?? Array(mods)
@@ -333,8 +376,12 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             if let x = m.x, let y = m.y { asking = Question(name: name, place: CGPoint(x: x, y: y)) }
             else { asking = Question(name: name, place: nil) }
             speak("Click \(name)? Yes or no")
+        case .marks:
+            marks = m.marks ?? []
+            speak(marks.isEmpty ? "I couldn't find any buttons here" : "Say a number, or tap near one")
         case .taken:
             asking = nil
+            marks = []
             setHead(false)
             dragging = false
             speak("Your Mac is now in use on another device. Tap the screen to use it here.")
@@ -467,6 +514,8 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             // A guess is never good enough for "yes".
             if asking == nil || near != "yes" { c = VoiceCommand.parse(near, dictating: false) }
         }
+        // "To" and "for" only mean 2 and 4 while numbers are showing.
+        if !asText, asking == nil, !marks.isEmpty, let n = Mark.number(in: phrase, loosely: true) { c = .pick(n) }
         if asking != nil {
             switch c {
             case .answer(let yes): answer(yes)
@@ -501,6 +550,9 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .hardDay(let on): setHardDay(on)
         case .say(let t): speak(t)
         case .whatHappened: link.send(ClientMessage(.changes))
+        case .numbers(let on): showNumbers(on)
+        case .pick(let n): pick(n)
+        case .web(let e): open(e)
         case .answer: break          // nothing was asked
         case .cancel:
             stopEverything()

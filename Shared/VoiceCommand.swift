@@ -19,6 +19,9 @@ enum VoiceCommand: Equatable {
     case hardDay(Bool)
     case say(String)                        // aloud, in a clear voice
     case whatHappened
+    case numbers(Bool)
+    case pick(Int)
+    case web(Errand)
     case answer(Bool)
     case cancel
     case stopListening
@@ -43,7 +46,7 @@ enum VoiceCommand: Equatable {
     ]
     static let shortcuts: [String: (String, [String])] = [
         "copy": ("c", ["cmd"]), "paste": ("v", ["cmd"]), "cut": ("x", ["cmd"]),
-        "undo": ("z", ["cmd"]), "redo": ("z", ["cmd", "shift"]), "save": ("s", ["cmd"]),
+        "undo": ("z", ["cmd"]), "undo that": ("z", ["cmd"]), "redo": ("z", ["cmd", "shift"]), "save": ("s", ["cmd"]),
         "select all": ("a", ["cmd"]), "find": ("f", ["cmd"]), "new tab": ("t", ["cmd"]),
         "close tab": ("w", ["cmd"]), "close window": ("w", ["cmd"]),
         "switch app": ("tab", ["cmd"]), "spotlight": ("space", ["cmd"]),
@@ -60,14 +63,17 @@ enum VoiceCommand: Equatable {
         "go back", "press return", "press escape", "press tab", "press delete",
         "press up", "press down", "press left", "press right",
         "move up", "move down", "move left", "move right", "softer light", "normal light",
-        "hard day", "normal day", "what happened", "yes", "no"
-    ]
+        "hard day", "normal day", "what happened", "yes", "no",
+        "show numbers", "hide numbers"
+    ] + numberWords
+    /// Worth teaching, because "show numbers" then needs only these.
+    static let numberWords = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
 
     /// Turns a near miss such as "scrow down" into the phrase it most resembles.
     static func rescue(_ heard: String) -> String? {
         let h = Similarity.normalize(heard)
         guard h.count >= 4 else { return nil }
-        let ranked = fixedPhrases.map { ($0, Similarity.score(h, $0)) }.sorted { $0.1 > $1.1 }
+        let ranked = fixedPhrases.filter { !numberWords.contains($0) }.map { ($0, Similarity.score(h, $0)) }.sorted { $0.1 > $1.1 }
         guard let best = ranked.first, best.1 >= 0.72 else { return nil }
         if ranked.count > 1, best.1 - ranked[1].1 < 0.06 { return nil }
         return best.0
@@ -109,6 +115,8 @@ enum VoiceCommand: Equatable {
         case "hard day", "bad day", "hard day mode": return .hardDay(true)
         case "normal day", "good day", "better day": return .hardDay(false)
         case "what happened", "what just happened", "what changed": return .whatHappened
+        case "show numbers", "numbers", "show the numbers": return .numbers(true)
+        case "hide numbers", "no numbers": return .numbers(false)
         case "yes", "yeah", "yep", "do it": return .answer(true)
         case "no", "nope": return .answer(false)
         case "cancel", "stop", "never mind": return .cancel
@@ -116,6 +124,9 @@ enum VoiceCommand: Equatable {
         default: break
         }
         if let (k, m) = shortcuts[s] { return .key(k, m) }
+        if let n = Mark.number(in: s, loosely: false) { return .pick(n) }
+        // Before "click" and "open", so "open chrome and go to amazon" isn't taken as an app's name.
+        if !s.hasPrefix("say "), !s.hasPrefix("type "), let e = Errand.parse(spoken) { return .web(e) }
 
         if let rest = after(["click on ", "click the ", "click ", "tap "], in: s) { return .press(rest) }
         if let rest = after(["open ", "launch ", "switch to "], in: s) { return .open(rest) }
