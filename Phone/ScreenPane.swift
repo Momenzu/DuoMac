@@ -27,7 +27,8 @@ struct ScreenPane: View {
         GeometryReader { proxy in
             let view = proxy.size
             let fit = Viewport.fitted(aspect: link.aspect, in: view)
-            let zoom = prefs.fillScreen ? max(prefs.zoom, Viewport.fillZoom(fitted: fit, in: view)) : prefs.zoom
+            let wanted = cursor.zoom ?? prefs.zoom
+            let zoom = prefs.fillScreen ? max(wanted, Viewport.fillZoom(fitted: fit, in: view)) : wanted
             let content = CGSize(width: fit.width * zoom, height: fit.height * zoom)
             let corner = Viewport.offset(view: view, content: content, pointer: cursor.point)
             ZStack(alignment: .topLeading) {
@@ -88,7 +89,7 @@ struct ScreenPane: View {
                 .onChanged { g in
                     let start = zoomStart ?? zoom
                     zoomStart = start
-                    prefs.zoom = min(12, max(1, start * Double(g.magnification)))
+                    cursor.zoom = min(12, max(1, start * Double(g.magnification)))
                 })
             .accessibilityElement()
             .accessibilityLabel(showing ? "Mac screen. \(app.caption)" : waiting)
@@ -103,8 +104,13 @@ struct ScreenPane: View {
         .animation(.easeInOut(duration: 0.3), value: app.captionShowing)
         .onChange(of: touching) { _, on in if on { held = false } }
         .onChange(of: sliding) { _, on in if !on { dragged = .zero } }
-        .onChange(of: pinching) { _, on in if !on { zoomStart = nil } }
-        .onChange(of: pose) { dragged = .zero; zoomStart = nil }
+        .onChange(of: pinching) { _, on in if !on { endPinch() } }
+        .onChange(of: pose) { dragged = .zero; endPinch() }
+    }
+
+    private func endPinch() {
+        zoomStart = nil
+        if let z = cursor.zoom { prefs.zoom = z; cursor.zoom = nil }
     }
 
     /// Takes the glare out of the Mac's picture. The pointer ring stays on top of it.

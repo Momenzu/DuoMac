@@ -83,6 +83,7 @@ struct SettingsView: View {
             }
         }
         .onDisappear { app.stopTeaching(); app.applyPrefs() }
+        .overlay { OnTop(app: app, look: look) }
     }
 
     private func hand(_ name: String, _ h: Pose.Hand) -> some View {

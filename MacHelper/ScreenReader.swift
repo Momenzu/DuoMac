@@ -11,6 +11,8 @@ final class ScreenReader {
     }
 
     private let queue = DispatchQueue(label: "duomac.reader", qos: .userInitiated)
+    /// Kept apart, so a frozen app being watched can't hold up a click.
+    private let watching = DispatchQueue(label: "duomac.watch", qos: .utility)
 
     func describe(at p: CGPoint, _ done: @escaping (String) -> Void) {
         queue.async {
@@ -41,7 +43,9 @@ final class ScreenReader {
                 for _ in 0..<3 {
                     guard let now = e else { break }
                     if Self.canPress(now) {
-                        let l = Self.label(now, withValue: false)
+                        // Some web buttons keep their name on the text inside them.
+                        var l = Self.label(now, withValue: false)
+                        if l.isEmpty, let hit { l = Self.label(hit, withValue: true) }
                         if Similarity.isRisky(l) { name = String(l.prefix(80)) }
                         break
                     }
@@ -54,9 +58,9 @@ final class ScreenReader {
 
     /// What is in front now: the app, its window, and the words in it if it is a small dialog.
     func front(_ done: @escaping (_ app: String, _ window: String, _ dialog: String) -> Void) {
-        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        guard let app = NSWorkspace.shared.frontmostApplication else { done("", "", ""); return }
         let name = app.localizedName ?? "An app"
-        queue.async {
+        watching.async {
             let root = AXUIElementCreateApplication(app.processIdentifier)
             AXUIElementSetMessagingTimeout(root, 0.5)
             var title = "", words = ""
@@ -114,10 +118,14 @@ final class ScreenReader {
             return .missed("I couldn't find \(wanted)")
         }
         let short = String(name.prefix(80))
-        if Similarity.isRisky(name), Similarity.normalize(name) != Similarity.normalize(wanted) {
-            return .missed("Did you mean \(short)? Say click \(short) to confirm.")
+        if Similarity.isRisky(name) {
+            if careful { return .risky(short) }
+            // Long names are shortened when asking, so the short one counts as a match.
+            let w = Similarity.normalize(wanted)
+            if w != Similarity.normalize(name), w != Similarity.normalize(short) {
+                return .missed("Did you mean \(short)? Say click \(short) to confirm.")
+            }
         }
-        if careful, Similarity.isRisky(name) { return .risky(short) }
         if canPress(e), AXUIElementPerformAction(e, kAXPressAction as CFString) == .success {
             return .pressed(short)
         }

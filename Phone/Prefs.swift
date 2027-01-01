@@ -21,6 +21,8 @@ struct Look {
 final class Cursor: ObservableObject {
     @Published var point = CGPoint(x: 0.5, y: 0.5)
     @Published var dwell = 0.0
+    /// Magnification during a pinch. Saved once, when the pinch ends.
+    @Published var zoom: Double?
 }
 
 final class Prefs: ObservableObject {
@@ -78,7 +80,9 @@ final class Prefs: ObservableObject {
     func setHardDay(_ on: Bool) {
         guard on != hardDay else { return }
         if on {
-            beforeHardDay = (try? JSONEncoder().encode(setup(corrections: Corrections()))) ?? Data()
+            var now = setup(corrections: Corrections())
+            now.routines = []       // they don't change, and could be long
+            beforeHardDay = (try? JSONEncoder().encode(now)) ?? Data()
             setGentle(true)
             steady = true
             dwell = true
@@ -124,6 +128,14 @@ final class Prefs: ObservableObject {
         s.routines = routines
         s.corrections = corrections
         return s
+    }
+
+    /// What to share. On a hard day, that's the usual settings, not today's.
+    func usualSetup(corrections: Corrections) -> Setup {
+        guard hardDay, var old = Setup.read(beforeHardDay) else { return setup(corrections: corrections) }
+        old.routines = routines
+        old.corrections = corrections
+        return old
     }
 
     func apply(_ s: Setup, routines too: Bool) {

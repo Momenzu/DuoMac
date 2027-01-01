@@ -26,7 +26,10 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     @Published var teaching: String?
     @Published var teachCount = 0
     /// Something like Send or Delete, waiting for a yes or no.
-    @Published var asking: Question?
+    @Published var asking: Question? {
+        // While typing by voice, a yes or no must answer the question, not be typed.
+        didSet { voice.dictating = dictating && asking == nil }
+    }
 
     struct Question: Equatable {
         var name: String
@@ -34,6 +37,8 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         var place: CGPoint?
     }
 
+    /// The routine being carried out, so a Stop button can be shown.
+    @Published private(set) var routine: String?
     private var playing = 0      // changes whenever a routine starts or must stop
 
     var pose = Pose.Kind.laptop
@@ -82,6 +87,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     }
 
     func applyPrefs() {
+        voice.names = prefs.routines.map(\.name)
         voice.pause = prefs.pause
         voice.strictness = Float(prefs.strictness)
         head.speed = prefs.headSpeed
@@ -101,7 +107,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     func sleep() {
         setHead(false)
         voice.stop()
-        playing += 1
+        endRoutine()
         asking = nil
         dragging = false
         link.disconnect()
@@ -322,7 +328,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .spoken, .result:
             speak(m.text ?? "")
         case .confirm:
-            playing += 1          // a routine must not carry on past this
+            endRoutine()          // it must not carry on past this
             let name = m.text ?? "this"
             if let x = m.x, let y = m.y { asking = Question(name: name, place: CGPoint(x: x, y: y)) }
             else { asking = Question(name: name, place: nil) }
@@ -342,6 +348,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         asking = nil
         armed = false
         guard yes else { speak("Left it alone"); return }
+        guard link.phase == .connected else { speak("Your Mac isn't connected, so I didn't click it"); return }
         guard let place = q.place else {
             var m = ClientMessage(.press)
             m.text = q.name
@@ -366,17 +373,33 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         speak(on ? "Hard day settings are on. Take your time." : "Your usual settings are back")
     }
 
+    private func endRoutine() {
+        playing += 1
+        routine = nil
+    }
+
+    func stopEverything() {
+        endRoutine()
+        letGo()
+        speak("Stopped")
+    }
+
     func play(_ r: Routine) {
         playing += 1
         let mine = playing
+        routine = r.name
         var wait = 0.3
-        speak(r.name)
+        // For a routine that talks, the first thing people hear should be the words themselves.
+        if !(r.steps.first ?? "").lowercased().hasPrefix("say ") { speak(r.name) }
         for step in r.steps.prefix(Routine.maxSteps) {
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
                 guard self.playing == mine, Similarity.normalize(step) != "wait" else { return }
                 self.run(step, dictating: false, inRoutine: true)
             }
             wait += Routine.pause(after: step)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            if self.playing == mine { self.routine = nil }
         }
     }
 
@@ -434,12 +457,14 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         run(voice.corrections.apply(u.text), dictating: dictating)
     }
 
-    func run(_ phrase: String, dictating asText: Bool, inRoutine: Bool = false) {
+    func run(_ phrase: String, dictating: Bool, inRoutine: Bool = false) {
+        let asText = dictating && asking == nil
         // A routine can't start another, so none can go round forever.
         if !asText, !inRoutine, asking == nil, let r = Routine.named(phrase, in: prefs.routines) { play(r); return }
         var c = VoiceCommand.parse(phrase, dictating: asText)
         if case .unknown = c, let near = VoiceCommand.rescue(phrase) {
-            c = VoiceCommand.parse(near, dictating: false)
+            // A guess is never good enough for "yes".
+            if asking == nil || near != "yes" { c = VoiceCommand.parse(near, dictating: false) }
         }
         if asking != nil {
             switch c {
@@ -462,8 +487,8 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .describe: readHere()
         case .controls(let on): showControls(on)
         case .dictation(let on):
-            dictating = on
-            voice.dictating = on
+            self.dictating = on
+            voice.dictating = on && asking == nil
             speak(on ? "Typing what you say. Say stop typing when you're done." : "Commands")
         case .scratch:
             var m = ClientMessage(.erase)
@@ -477,9 +502,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .whatHappened: link.send(ClientMessage(.changes))
         case .answer: break          // nothing was asked
         case .cancel:
-            playing += 1
-            letGo()
-            speak("Stopped")
+            stopEverything()
         case .softLight(let on):
             prefs.setGentle(on)
             speak(on ? "Softer light" : "Normal light")

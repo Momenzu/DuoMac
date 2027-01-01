@@ -96,6 +96,9 @@ It asks for each command five times. Say it however it comes out. Any sound work
 - **Edit:** copy, paste, undo, select all, highlight, drag, drop
 - **Type:** start typing, stop typing, new line, scratch that, press command S
 - **See:** zoom in, zoom out, read this, full screen, show keyboard
+- **Ask:** what happened, yes, no, cancel
+- **Speak for me:** say, then the words you want your iPhone or iPad to say aloud
+- **Hard days:** hard day, normal day
 - **Other:** open Safari, screenshot, stop listening, help
 
 ## By touch
@@ -113,6 +116,12 @@ Choose the gear in DuoMac.
 - **Light sensitivity:** turn on Softer light. You can also say "softer light" or "normal light".
 - **Hands:** choose left hand or right hand only. Turn on Steadier touch if your hands shake or brush the screen.
 - **Seeing:** change the colors, the magnification and the size of the pointer ring.
+
+- **Hard day:** one button, or say "hard day". It gives you softer light, steadier touch, big keys and more time. Say "normal day" to get your own settings back.
+- **One sound, many steps:** put several steps behind one word, hum or other sound, such as opening Mail and starting a message.
+- **Ask before I click:** asks yes or no before clicking things like Send, Delete or Buy. It checks the button's name, so it can't catch buttons without one, and it doesn't check keys such as Return.
+- **Open my mouth to click:** works with the head pointer. It learns how your mouth rests first, so keep it relaxed for the first few seconds.
+- **Share or load a setup:** pass your settings, routines and corrected words to another device. It never includes your pairing code or voice recordings. Routines can contain words you typed, so check them first.
 
 ## What it can't do
 

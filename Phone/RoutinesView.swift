@@ -94,8 +94,9 @@ struct RoutinesView: View {
         problem = Routine.problem(name: name, steps: steps)
         if let problem { app.speak(problem); return }
         let r = Routine(name: name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), steps: steps)
-        prefs.routines.removeAll { $0.id == r.id }
+        prefs.routines.removeAll { Similarity.normalize($0.name) == Similarity.normalize(r.name) }
         prefs.routines.append(r)
+        app.applyPrefs()
         name = ""
         steps = []
         app.speak("Saved \(r.name)")
@@ -135,6 +136,7 @@ struct ShareView: View {
         .alert("Use this setup?", isPresented: Binding(get: { loaded != nil }, set: { if !$0 { loaded = nil } })) {
             Button("Use it") {
                 if let loaded {
+                    prefs.setHardDay(false)
                     prefs.apply(loaded, routines: true)
                     voice.learn(all: loaded.corrections)
                     app.applyPrefs()
@@ -152,7 +154,7 @@ struct ShareView: View {
         let url = FileManager.default.temporaryDirectory.appending(path: "DuoMac setup.json")
         let coder = JSONEncoder()
         coder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let d = try? coder.encode(prefs.setup(corrections: voice.corrections)),
+        guard let d = try? coder.encode(prefs.usualSetup(corrections: voice.corrections)),
               (try? d.write(to: url, options: .atomic)) != nil else { return nil }
         return url
     }

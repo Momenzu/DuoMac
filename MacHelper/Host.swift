@@ -28,6 +28,7 @@ final class Host: ObservableObject {
     private var awakeToken: NSObjectProtocol?
     private var lastHeard = Date()
     private var watchTimer: Timer?
+    private var watchBusy = false
     private var front = (app: "", window: "", dialog: "")
     private var events: [(at: Date, text: String)] = []
 
@@ -191,6 +192,7 @@ final class Host: ObservableObject {
         events = []
         front = ("", "", "")
         watchTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.watch() }
+        watchTimer?.tolerance = 0.3      // lets the Mac save power
     }
 
     private func drop() {
@@ -259,9 +261,12 @@ final class Host: ObservableObject {
     // MARK: What just happened
 
     private func watch() {
-        guard canControl else { return }
+        guard canControl, !watchBusy else { return }
+        watchBusy = true
         reader.front { [weak self] app, window, dialog in
-            guard let self, self.client != nil else { return }
+            guard let self else { return }
+            self.watchBusy = false
+            guard self.client != nil, !app.isEmpty else { return }
             let was = self.front
             self.front = (app, window, dialog)
             guard !was.app.isEmpty else { return }

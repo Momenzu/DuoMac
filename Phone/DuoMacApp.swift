@@ -112,7 +112,7 @@ struct Stage: View {
                         .place(r)
                 }
             }
-            .overlay { if let q = app.asking { AskView(app: app, question: q, look: look) } }
+            .overlay { OnTop(app: app, look: look) }
             .animation(prefs.gentle ? nil : .easeOut(duration: 0.2), value: pose)
             .onChange(of: pose.kind, initial: true) { _, kind in app.pose = kind }
         }
@@ -173,6 +173,25 @@ struct QuickBar: View {
                 .foregroundStyle(on ? look.onAccent : look.ink)
         }
         .accessibilityLabel(name)
+    }
+}
+
+/// Shown over everything, in settings too: a question waiting for an answer, or a way to stop a routine.
+struct OnTop: View {
+    @ObservedObject var app: Controller
+    let look: Look
+
+    var body: some View {
+        if let q = app.asking {
+            AskView(app: app, question: q, look: look)
+        } else if let name = app.routine {
+            VStack {
+                Spacer()
+                Button { app.stopEverything() } label: { BigLabel("Stop \(name)", look: look, filled: true) }
+                    .buttonStyle(TouchStyle(app: app))
+                    .padding(20)
+            }
+        }
     }
 }
 

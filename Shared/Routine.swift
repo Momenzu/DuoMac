@@ -22,7 +22,7 @@ struct Routine: Codable, Identifiable, Equatable {
         switch VoiceCommand.parse(step, dictating: false) {
         case .open: return 2
         case .press: return 1
-        case .say(let t): return 1 + Double(t.count) * 0.08
+        case .say(let t): return 1.5 + Double(t.count) * 0.1
         default: return 0.5
         }
     }

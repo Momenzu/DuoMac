@@ -20,8 +20,9 @@ final class HeadPointer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private var centre: (Double, Double)?
     private var gathered: [(Double, Double)] = []
     private var smooth = (0.0, 0.0)
-    private var openFor = 0          // pictures in a row with the mouth open
-    private var mouthReady = true    // it must close before it can click again
+    private var mouth = MouthClick()
+    private var skipMouth = false
+    private var mouthOpen = false
 
     func start() {
         AVCaptureDevice.requestAccess(for: .video) { [weak self] ok in
@@ -32,6 +33,8 @@ final class HeadPointer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
                 self.centre = nil
                 self.gathered = []
                 self.smooth = (0, 0)
+                self.mouth = MouthClick()
+                self.mouthOpen = false
                 self.session.startRunning()
             }
         }
@@ -80,7 +83,12 @@ final class HeadPointer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             }
             return
         }
-        if mouthClick { watchMouth(sample, face) }
+        // Opening your mouth tips your head, so the pointer waits a moment. Every other picture is enough.
+        if mouthClick {
+            skipMouth.toggle()
+            if !skipMouth { mouthOpen = watchMouth(sample, face) }
+            if mouthOpen { return }
+        }
         smooth.0 += (yaw - centre.0 - smooth.0) * 0.3
         smooth.1 += (pitch - centre.1 - smooth.1) * 0.3
         func push(_ v: Double) -> Double {
@@ -94,19 +102,16 @@ final class HeadPointer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         DispatchQueue.main.async { self.onMove?(dx, dy) }
     }
 
-    /// Needs the mouth clearly open for about a third of a second, so talking rarely sets it off.
-    private func watchMouth(_ sample: CMSampleBuffer, _ face: VNFaceObservation) {
+    /// Returns true while the pointer should wait.
+    private func watchMouth(_ sample: CMSampleBuffer, _ face: VNFaceObservation) -> Bool {
         let request = VNDetectFaceLandmarksRequest()
         request.inputFaceObservations = [face]
         try? VNImageRequestHandler(cmSampleBuffer: sample, orientation: .up).perform([request])
-        guard let lips = request.results?.first?.landmarks?.innerLips?.normalizedPoints, lips.count > 2,
-              let top = lips.map(\.y).max(), let bottom = lips.map(\.y).min() else { openFor = 0; return }
-        let gap = Double(top - bottom)       // as a share of the face's height
-        if gap < 0.05 { mouthReady = true }
-        openFor = gap > 0.1 ? openFor + 1 : 0
-        if openFor >= 10, mouthReady {
-            mouthReady = false
-            DispatchQueue.main.async { self.onOpenMouth?() }
-        }
+        var gap: Double?                     // as a share of the face's height
+        if let lips = request.results?.first?.landmarks?.innerLips?.normalizedPoints, lips.count > 2,
+           let top = lips.map(\.y).max(), let bottom = lips.map(\.y).min() { gap = Double(top - bottom) }
+        let now = mouth.see(gap)
+        if now.click { DispatchQueue.main.async { self.onOpenMouth?() } }
+        return now.wait
     }
 }

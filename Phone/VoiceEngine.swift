@@ -19,6 +19,8 @@ final class VoiceEngine: ObservableObject {
     var onUtterance: ((Utterance) -> Void)?
     var onProblem: ((String) -> Void)?
 
+    /// Names of routines, so Apple's recognition expects them.
+    var names: [String] = [] { didSet { if names != oldValue { share() } } }
     var pause = 1.5 { didSet { let v = pause; queue.async { self.pauseLength = v } } }
     var strictness: Float = 0.5 { didSet { let v = strictness; queue.async { self.strict = v } } }
     var muted = false { didSet { let v = muted; queue.async { self.isMuted = v; if v { self.discard() } } } }
@@ -105,7 +107,7 @@ final class VoiceEngine: ObservableObject {
     }
 
     private func share() {
-        let b = book, h = Array((VoiceCommand.fixedPhrases + corrections.pairs.values).prefix(100))
+        let b = book, h = Array((names + corrections.pairs.values + VoiceCommand.fixedPhrases).prefix(100))
         queue.async { self.knownBook = b; self.hints = h }
     }
 
