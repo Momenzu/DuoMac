@@ -6,6 +6,7 @@ final class ScreenReader {
     enum Outcome {
         case pressed(String)
         case clickAt(CGPoint, String)
+        case risky(String)          // found, but ask first
         case missed(String)
     }
 
@@ -27,15 +28,62 @@ final class ScreenReader {
         }
     }
 
-    func press(_ wanted: String, _ done: @escaping (Outcome) -> Void) {
+    /// The name of what is here, if clicking it could send, buy or delete something.
+    func risky(at p: CGPoint, _ done: @escaping (String?) -> Void) {
+        queue.async {
+            let system = AXUIElementCreateSystemWide()
+            AXUIElementSetMessagingTimeout(system, 0.5)
+            var hit: AXUIElement?
+            var name: String?
+            if AXUIElementCopyElementAtPosition(system, Float(p.x), Float(p.y), &hit) == .success {
+                // The icon or text inside a button is often what's hit, so look a little way up too.
+                var e = hit
+                for _ in 0..<3 {
+                    guard let now = e else { break }
+                    if Self.canPress(now) {
+                        let l = Self.label(now, withValue: false)
+                        if Similarity.isRisky(l) { name = String(l.prefix(80)) }
+                        break
+                    }
+                    e = Self.element(now, kAXParentAttribute)
+                }
+            }
+            DispatchQueue.main.async { done(name) }
+        }
+    }
+
+    /// What is in front now: the app, its window, and the words in it if it is a small dialog.
+    func front(_ done: @escaping (_ app: String, _ window: String, _ dialog: String) -> Void) {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        let name = app.localizedName ?? "An app"
+        queue.async {
+            let root = AXUIElementCreateApplication(app.processIdentifier)
+            AXUIElementSetMessagingTimeout(root, 0.5)
+            var title = "", words = ""
+            if let w = Self.element(root, kAXFocusedWindowAttribute) {
+                title = Self.string(w, kAXTitleAttribute) ?? ""
+                let sheet = Self.children(w).first { Self.string($0, kAXRoleAttribute) == kAXSheetRole }
+                let kind = Self.string(w, kAXSubroleAttribute)
+                let isDialog = kind == kAXDialogSubrole || kind == kAXSystemDialogSubrole
+                if let d = sheet ?? (isDialog ? w : nil) {
+                    words = Self.children(d).filter { Self.string($0, kAXRoleAttribute) == kAXStaticTextRole }
+                        .compactMap { Self.string($0, kAXValueAttribute) }.joined(separator: ". ")
+                    if words.isEmpty { words = "No text" }
+                }
+            }
+            DispatchQueue.main.async { done(name, String(title.prefix(120)), String(words.prefix(300))) }
+        }
+    }
+
+    func press(_ wanted: String, careful: Bool, _ done: @escaping (Outcome) -> Void) {
         let app = NSWorkspace.shared.frontmostApplication
         queue.async {
-            let outcome = Self.find(wanted, in: app)
+            let outcome = Self.find(wanted, in: app, careful: careful)
             DispatchQueue.main.async { done(outcome) }
         }
     }
 
-    private static func find(_ wanted: String, in app: NSRunningApplication?) -> Outcome {
+    private static func find(_ wanted: String, in app: NSRunningApplication?, careful: Bool) -> Outcome {
         guard let app else { return .missed("No app is in front") }
         let root = AXUIElementCreateApplication(app.processIdentifier)
         AXUIElementSetMessagingTimeout(root, 1)
@@ -69,6 +117,7 @@ final class ScreenReader {
         if Similarity.isRisky(name), Similarity.normalize(name) != Similarity.normalize(wanted) {
             return .missed("Did you mean \(short)? Say click \(short) to confirm.")
         }
+        if careful, Similarity.isRisky(name) { return .risky(short) }
         if canPress(e), AXUIElementPerformAction(e, kAXPressAction as CFString) == .success {
             return .pressed(short)
         }

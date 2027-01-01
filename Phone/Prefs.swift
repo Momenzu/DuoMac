@@ -61,6 +61,88 @@ final class Prefs: ObservableObject {
         set { handIndex = newValue.rawValue }
     }
 
+    // Extra help
+    @AppStorage("hardDay") private(set) var hardDay = false
+    @AppStorage("beforeHardDay") private var beforeHardDay = Data()
+    @AppStorage("careful") var careful = false
+    @AppStorage("mouthClick") var mouthClick = false
+    @Published var routines: [Routine] = Prefs.savedRoutines() {
+        didSet { UserDefaults.standard.set(try? JSONEncoder().encode(routines), forKey: "routines") }
+    }
+
+    private static func savedRoutines() -> [Routine] {
+        UserDefaults.standard.data(forKey: "routines").flatMap { try? JSONDecoder().decode([Routine].self, from: $0) } ?? []
+    }
+
+    /// One switch for a day when everything is harder. Your usual settings come back afterwards.
+    func setHardDay(_ on: Bool) {
+        guard on != hardDay else { return }
+        if on {
+            beforeHardDay = (try? JSONEncoder().encode(setup(corrections: Corrections()))) ?? Data()
+            setGentle(true)
+            steady = true
+            dwell = true
+            careful = true
+            keepCaption = true
+            pane = "keys"
+            dwellTime = max(dwellTime, 2)
+            pause = max(pause, 2.6)
+            ring = max(ring, 130)
+            zoom = max(zoom, 3)
+            pointerSpeed = min(pointerSpeed, 1.25)
+            speechRate = min(speechRate, 0.45)
+        } else if let old = Setup.read(beforeHardDay) {
+            apply(old, routines: false)
+        }
+        hardDay = on
+    }
+
+    // MARK: Sharing a setup
+
+    private static let numbers: [(String, ReferenceWritableKeyPath<Prefs, Double>, ClosedRange<Double>)] = [
+        ("zoom", \.zoom, 1...12), ("pointerSpeed", \.pointerSpeed, 0.5...6), ("dwellTime", \.dwellTime, 0.4...5),
+        ("speechRate", \.speechRate, 0.3...0.65), ("pause", \.pause, 0.6...6), ("strictness", \.strictness, 0...1),
+        ("headSpeed", \.headSpeed, 0.2...4), ("ring", \.ring, 40...220), ("dim", \.dim, 0...0.8),
+        ("steadyHold", \.steadyHold, 0...1)
+    ]
+    private static let switches: [(String, ReferenceWritableKeyPath<Prefs, Bool>)] = [
+        ("openControls", \.openControls), ("closedControls", \.closedControls), ("fillScreen", \.fillScreen),
+        ("dwell", \.dwell), ("readPointer", \.readPointer), ("speakKeys", \.speakKeys),
+        ("headFlipX", \.headFlipX), ("headFlipY", \.headFlipY), ("gentle", \.gentle), ("warm", \.warm),
+        ("darkMac", \.darkMac), ("steady", \.steady), ("keepCaption", \.keepCaption), ("careful", \.careful),
+        ("mouthClick", \.mouthClick)
+    ]
+
+    func setup(corrections: Corrections) -> Setup {
+        var s = Setup()
+        for (name, path, _) in Self.numbers { s.numbers[name] = self[keyPath: path] }
+        for (name, path) in Self.switches { s.switches[name] = self[keyPath: path] }
+        s.numbers["look"] = Double(lookIndex)
+        s.numbers["brightLook"] = Double(brightLook)
+        s.numbers["hand"] = Double(handIndex)
+        s.switches["bigKeys"] = pane == "keys"
+        s.routines = routines
+        s.corrections = corrections
+        return s
+    }
+
+    func apply(_ s: Setup, routines too: Bool) {
+        for (name, path, range) in Self.numbers {
+            if let v = s.numbers[name] { self[keyPath: path] = min(range.upperBound, max(range.lowerBound, v)) }
+        }
+        for (name, path) in Self.switches { if let v = s.switches[name] { self[keyPath: path] = v } }
+        func index(_ name: String, _ count: Int) -> Int? {
+            s.numbers[name].flatMap { (0..<Double(count)).contains($0) ? Int($0) : nil }
+        }
+        if let i = index("look", Look.all.count) { lookIndex = i }
+        if let i = index("brightLook", Look.softIndex) { brightLook = i }
+        if let i = index("hand", 3) { handIndex = i }
+        if let big = s.switches["bigKeys"] { pane = big ? "keys" : "mac" }
+        guard too else { return }
+        // Keeps the ones already here. A new one with the same name takes its place.
+        routines = routines.filter { Routine.named($0.name, in: s.routines) == nil } + s.routines
+    }
+
     /// Also moves to soft colors, and back to the ones you had before.
     func setGentle(_ on: Bool) {
         guard on != gentle else { return }

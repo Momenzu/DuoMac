@@ -112,6 +112,7 @@ struct Stage: View {
                         .place(r)
                 }
             }
+            .overlay { if let q = app.asking { AskView(app: app, question: q, look: look) } }
             .animation(prefs.gentle ? nil : .easeOut(duration: 0.2), value: pose)
             .onChange(of: pose.kind, initial: true) { _, kind in app.pose = kind }
         }
@@ -172,5 +173,39 @@ struct QuickBar: View {
                 .foregroundStyle(on ? look.onAccent : look.ink)
         }
         .accessibilityLabel(name)
+    }
+}
+
+/// "Are you sure?" with two very large buttons, kept far apart.
+private struct AskView: View {
+    @ObservedObject var app: Controller
+    let question: Controller.Question
+    let look: Look
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Click \(question.name)?")
+                .font(.system(size: 44, weight: .heavy)).multilineTextAlignment(.center).minimumScaleFactor(0.5)
+            HStack(spacing: 48) {
+                choice("No", filled: false) { app.answer(false) }
+                choice("Yes", filled: true) { app.answer(true) }
+            }
+            .frame(maxHeight: 220)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(look.back.opacity(0.94))
+        .foregroundStyle(look.ink)
+        .buttonStyle(TouchStyle(app: app))
+        .accessibilityAddTraits(.isModal)
+    }
+
+    private func choice(_ name: String, filled: Bool, _ act: @escaping () -> Void) -> some View {
+        Button { if app.accepts(name) { act() } } label: {
+            Text(name).font(.system(size: 60, weight: .heavy))
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(filled ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 20))
+                .foregroundStyle(filled ? look.onAccent : look.ink)
+        }
     }
 }

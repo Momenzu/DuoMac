@@ -9,6 +9,9 @@ final class HeadPointer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     var speed = 1.0
     var flipX = false
     var flipY = false
+    /// Opening your mouth for a moment clicks.
+    var mouthClick = false
+    var onOpenMouth: (() -> Void)?
 
     private let session = AVCaptureSession()
     private let queue = DispatchQueue(label: "duomac.head", qos: .userInitiated)
@@ -17,6 +20,8 @@ final class HeadPointer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
     private var centre: (Double, Double)?
     private var gathered: [(Double, Double)] = []
     private var smooth = (0.0, 0.0)
+    private var openFor = 0          // pictures in a row with the mouth open
+    private var mouthReady = true    // it must close before it can click again
 
     func start() {
         AVCaptureDevice.requestAccess(for: .video) { [weak self] ok in
@@ -75,6 +80,7 @@ final class HeadPointer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
             }
             return
         }
+        if mouthClick { watchMouth(sample, face) }
         smooth.0 += (yaw - centre.0 - smooth.0) * 0.3
         smooth.1 += (pitch - centre.1 - smooth.1) * 0.3
         func push(_ v: Double) -> Double {
@@ -86,5 +92,21 @@ final class HeadPointer: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate 
         let dy = push(smooth.1) * speed * (flipY ? -1 : 1)
         guard dx != 0 || dy != 0 else { return }
         DispatchQueue.main.async { self.onMove?(dx, dy) }
+    }
+
+    /// Needs the mouth clearly open for about a third of a second, so talking rarely sets it off.
+    private func watchMouth(_ sample: CMSampleBuffer, _ face: VNFaceObservation) {
+        let request = VNDetectFaceLandmarksRequest()
+        request.inputFaceObservations = [face]
+        try? VNImageRequestHandler(cmSampleBuffer: sample, orientation: .up).perform([request])
+        guard let lips = request.results?.first?.landmarks?.innerLips?.normalizedPoints, lips.count > 2,
+              let top = lips.map(\.y).max(), let bottom = lips.map(\.y).min() else { openFor = 0; return }
+        let gap = Double(top - bottom)       // as a share of the face's height
+        if gap < 0.05 { mouthReady = true }
+        openFor = gap > 0.1 ? openFor + 1 : 0
+        if openFor >= 10, mouthReady {
+            mouthReady = false
+            DispatchQueue.main.async { self.onOpenMouth?() }
+        }
     }
 }

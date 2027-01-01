@@ -84,6 +84,10 @@ final class VoiceEngine: ObservableObject {
     func add(_ print: VoicePrint, to phrase: String) { book.add(print, to: phrase); save() }
     func forget(_ phrase: String) { book.forget(phrase); save() }
     func learn(heard: String, meant: String) { corrections.learn(heard: heard, meant: meant); save() }
+    func learn(all new: Corrections) {
+        for (heard, meant) in new.pairs { corrections.learn(heard: heard, meant: meant) }
+        save()
+    }
     func unlearn(_ heard: String) { corrections.forget(heard); save() }
 
     private func save() {

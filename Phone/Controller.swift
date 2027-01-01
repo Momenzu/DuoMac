@@ -25,6 +25,16 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     @Published var headOn = false
     @Published var teaching: String?
     @Published var teachCount = 0
+    /// Something like Send or Delete, waiting for a yes or no.
+    @Published var asking: Question?
+
+    struct Question: Equatable {
+        var name: String
+        /// Where it is. Nil when it was asked for by name.
+        var place: CGPoint?
+    }
+
+    private var playing = 0      // changes whenever a routine starts or must stop
 
     var pose = Pose.Kind.laptop
 
@@ -62,6 +72,10 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         voice.onProblem = { [weak self] in self?.speak($0) }
         head.onMove = { [weak self] dx, dy in self?.move(dx, dy) }
         head.onProblem = { [weak self] in self?.speak($0); self?.setHead(false) }
+        head.onOpenMouth = { [weak self] in
+            guard let self, self.asking == nil, !self.voice.hearing else { return }
+            self.click()
+        }
         applyPrefs()
         popCaption()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] _ in self?.tick() }
@@ -73,6 +87,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         head.speed = prefs.headSpeed
         head.flipX = prefs.headFlipX
         head.flipY = prefs.headFlipY
+        head.mouthClick = prefs.mouthClick
         if link.sharp != prefs.sharp {
             link.sharp = prefs.sharp
             var m = ClientMessage(.quality)
@@ -86,6 +101,8 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     func sleep() {
         setHead(false)
         voice.stop()
+        playing += 1
+        asking = nil
         dragging = false
         link.disconnect()
     }
@@ -161,6 +178,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         var m = ClientMessage(.click)
         m.count = count
         m.right = right
+        m.careful = prefs.careful
         link.send(m)
     }
 
@@ -270,7 +288,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             needsReading = false
             if prefs.readPointer { readHere() }
         }
-        let active = prefs.dwell && armed && !dragging && link.phase == .connected
+        let active = prefs.dwell && armed && !dragging && asking == nil && link.phase == .connected
         let progress = active ? min(1, max(0, still - 0.3) / max(0.3, prefs.dwellTime)) : 0
         if abs(progress - dwellProgress) > 0.001 { dwellProgress = progress }
         if progress >= 1 { click() }
@@ -303,10 +321,62 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
             }
         case .spoken, .result:
             speak(m.text ?? "")
+        case .confirm:
+            playing += 1          // a routine must not carry on past this
+            let name = m.text ?? "this"
+            if let x = m.x, let y = m.y { asking = Question(name: name, place: CGPoint(x: x, y: y)) }
+            else { asking = Question(name: name, place: nil) }
+            speak("Click \(name)? Yes or no")
         case .taken:
+            asking = nil
             setHead(false)
             dragging = false
             speak("Your Mac is now in use on another device. Tap the screen to use it here.")
+        }
+    }
+
+    // MARK: Asking first
+
+    func answer(_ yes: Bool) {
+        guard let q = asking else { return }
+        asking = nil
+        armed = false
+        guard yes else { speak("Left it alone"); return }
+        guard let place = q.place else {
+            var m = ClientMessage(.press)
+            m.text = q.name
+            link.send(m)
+            return
+        }
+        var go = ClientMessage(.point)
+        go.dx = place.x
+        go.dy = place.y
+        link.send(go)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            self.link.send(ClientMessage(.click))
+            self.speak("Clicked \(q.name)")
+        }
+    }
+
+    // MARK: Hard days and routines
+
+    func setHardDay(_ on: Bool) {
+        prefs.setHardDay(on)
+        applyPrefs()
+        speak(on ? "Hard day settings are on. Take your time." : "Your usual settings are back")
+    }
+
+    func play(_ r: Routine) {
+        playing += 1
+        let mine = playing
+        var wait = 0.3
+        speak(r.name)
+        for step in r.steps.prefix(Routine.maxSteps) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                guard self.playing == mine, Similarity.normalize(step) != "wait" else { return }
+                self.run(step, dictating: false, inRoutine: true)
+            }
+            wait += Routine.pause(after: step)
         }
     }
 
@@ -364,10 +434,21 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         run(voice.corrections.apply(u.text), dictating: dictating)
     }
 
-    func run(_ phrase: String, dictating asText: Bool) {
+    func run(_ phrase: String, dictating asText: Bool, inRoutine: Bool = false) {
+        // A routine can't start another, so none can go round forever.
+        if !asText, !inRoutine, asking == nil, let r = Routine.named(phrase, in: prefs.routines) { play(r); return }
         var c = VoiceCommand.parse(phrase, dictating: asText)
         if case .unknown = c, let near = VoiceCommand.rescue(phrase) {
             c = VoiceCommand.parse(near, dictating: false)
+        }
+        if asking != nil {
+            switch c {
+            case .answer(let yes): answer(yes)
+            case .cancel: answer(false)
+            case .stopListening: voice.stop(); speak("Stopped listening")
+            default: speak("Say yes or no")
+            }
+            return
         }
         switch c {
         case .click(let n, let right): if right { rightClick() } else { click(count: n) }
@@ -391,6 +472,14 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .drag(let on):
             if !on { letGo() }
             else if !dragging { phrase.lowercased().contains("highlight") ? highlight() : grab() }
+        case .hardDay(let on): setHardDay(on)
+        case .say(let t): speak(t)
+        case .whatHappened: link.send(ClientMessage(.changes))
+        case .answer: break          // nothing was asked
+        case .cancel:
+            playing += 1
+            letGo()
+            speak("Stopped")
         case .softLight(let on):
             prefs.setGentle(on)
             speak(on ? "Softer light" : "Normal light")
@@ -404,6 +493,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     private func sendText(_ kind: ClientMessage.Kind, _ text: String) {
         var m = ClientMessage(kind)
         m.text = text
+        if kind == .press { m.careful = prefs.careful }
         link.send(m)
     }
 

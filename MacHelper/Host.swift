@@ -27,6 +27,9 @@ final class Host: ObservableObject {
     private var lastCursor = CGPoint(x: -1, y: -1)
     private var awakeToken: NSObjectProtocol?
     private var lastHeard = Date()
+    private var watchTimer: Timer?
+    private var front = (app: "", window: "", dialog: "")
+    private var events: [(at: Date, text: String)] = []
 
     init() {
         let secret = Vault.load("secret") ?? Pairing.newSecret()
@@ -185,11 +188,16 @@ final class Host: ObservableObject {
         cursorTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             self?.reportCursor()
         }
+        events = []
+        front = ("", "", "")
+        watchTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.watch() }
     }
 
     private func drop() {
         cursorTimer?.invalidate()
         cursorTimer = nil
+        watchTimer?.invalidate()
+        watchTimer = nil
         input.releaseAll()
         screen?.stop()
         screen = nil
@@ -248,6 +256,32 @@ final class Host: ObservableObject {
         send(m)
     }
 
+    // MARK: What just happened
+
+    private func watch() {
+        guard canControl else { return }
+        reader.front { [weak self] app, window, dialog in
+            guard let self, self.client != nil else { return }
+            let was = self.front
+            self.front = (app, window, dialog)
+            guard !was.app.isEmpty else { return }
+            if !dialog.isEmpty, dialog != was.dialog { self.note("\(app) is asking something: \(dialog)") }
+            else if app != was.app { self.note(window.isEmpty ? "\(app) came to the front" : "\(app) came to the front, showing \(window)") }
+            else if window != was.window, !window.isEmpty { self.note("\(app) is now showing \(window)") }
+        }
+    }
+
+    private func note(_ text: String) {
+        events.append((Date(), text))
+        if events.count > 10 { events.removeFirst() }
+    }
+
+    private func recount() {
+        let recent = events.filter { Date().timeIntervalSince($0.at) < 300 }.suffix(3).reversed().map(\.text)
+        let now = front.app.isEmpty ? "" : "You are in \(front.app)."
+        say(recent.isEmpty ? "Nothing new that I noticed. \(now)" : recent.joined(separator: ". Before that, ") + ".", kind: .spoken)
+    }
+
     // MARK: Carrying out requests
 
     private func handle(_ m: ClientMessage) {
@@ -258,6 +292,7 @@ final class Host: ObservableObject {
         case .ping: break
         case .keyframe: screen?.forceKeyframe()
         case .quality: screen?.setSharp(m.sharp ?? true)
+        case .changes: recount()
         case .open: openApp(m.text ?? "")
         case .describe:
             reader.describe(at: input.position) { [weak self] text in self?.say(text, kind: .spoken) }
@@ -275,25 +310,47 @@ final class Host: ObservableObject {
         case .move: input.move(dx: m.dx ?? 0, dy: m.dy ?? 0)
         case .point: input.point(x: m.dx ?? 0.5, y: m.dy ?? 0.5)
         case .button: input.hold(m.down ?? false)
-        case .click: input.click(count: min(max(m.count ?? 1, 1), 3), right: m.right ?? false)
+        case .click:
+            let count = min(max(m.count ?? 1, 1), 3), right = m.right ?? false
+            guard m.careful == true, !right else { input.click(count: count, right: right); return }
+            let spot = input.position
+            reader.risky(at: spot) { [weak self] name in
+                guard let self else { return }
+                if let name { self.ask(name, at: spot); return }
+                if hypot(self.input.position.x - spot.x, self.input.position.y - spot.y) > 3 { self.input.jump(to: spot) }
+                self.input.click(count: count, right: false)
+            }
         case .scroll: input.scroll(dx: m.dx ?? 0, dy: m.dy ?? 0)
         case .key: input.key(m.key ?? "", mods: m.mods ?? [])
         case .text: input.type(m.text ?? "")
         case .erase:
             for _ in 0..<min(max(m.count ?? 0, 0), 2000) { input.key("delete", mods: []) }
         case .press:
-            reader.press(m.text ?? "") { [weak self] outcome in
+            reader.press(m.text ?? "", careful: m.careful ?? false) { [weak self] outcome in
                 switch outcome {
                 case .pressed(let name): self?.say("Clicked \(name)")
                 case .clickAt(let point, let name):
                     self?.input.jump(to: point)
                     self?.input.click(count: 1, right: false)
                     self?.say("Clicked \(name)")
+                case .risky(let name): self?.ask(name, at: nil)
                 case .missed(let why): self?.say(why, ok: false)
                 }
             }
         default: break
         }
+    }
+
+    /// Checks with the phone before clicking. Without a place, it was asked for by name.
+    private func ask(_ name: String, at spot: CGPoint?) {
+        var m = ServerMessage(.confirm)
+        m.text = name
+        if let spot {
+            let b = input.bounds
+            m.x = (spot.x - b.minX) / b.width
+            m.y = (spot.y - b.minY) / b.height
+        }
+        send(m)
     }
 
     private func openApp(_ wanted: String) {

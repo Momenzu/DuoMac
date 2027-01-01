@@ -16,6 +16,11 @@ enum VoiceCommand: Equatable {
     case scratch
     case drag(Bool)
     case softLight(Bool)
+    case hardDay(Bool)
+    case say(String)                        // aloud, in a clear voice
+    case whatHappened
+    case answer(Bool)
+    case cancel
     case stopListening
     case help
     case unknown(String)
@@ -54,7 +59,8 @@ enum VoiceCommand: Equatable {
         "stop listening", "copy", "paste", "undo", "select all", "switch app", "close window",
         "go back", "press return", "press escape", "press tab", "press delete",
         "press up", "press down", "press left", "press right",
-        "move up", "move down", "move left", "move right", "softer light", "normal light"
+        "move up", "move down", "move left", "move right", "softer light", "normal light",
+        "hard day", "normal day", "what happened", "yes", "no"
     ]
 
     /// Turns a near miss such as "scrow down" into the phrase it most resembles.
@@ -100,6 +106,12 @@ enum VoiceCommand: Equatable {
         case "release", "drop", "drop it", "let go", "stop highlight", "stop highlighting": return .drag(false)
         case "softer light", "soft light", "too bright": return .softLight(true)
         case "normal light": return .softLight(false)
+        case "hard day", "bad day", "hard day mode": return .hardDay(true)
+        case "normal day", "good day", "better day": return .hardDay(false)
+        case "what happened", "what just happened", "what changed": return .whatHappened
+        case "yes", "yeah", "yep", "do it": return .answer(true)
+        case "no", "nope": return .answer(false)
+        case "cancel", "stop", "never mind": return .cancel
         case "help", "what can i say": return .help
         default: break
         }
@@ -107,6 +119,7 @@ enum VoiceCommand: Equatable {
 
         if let rest = after(["click on ", "click the ", "click ", "tap "], in: s) { return .press(rest) }
         if let rest = after(["open ", "launch ", "switch to "], in: s) { return .open(rest) }
+        if let n = afterCount(["say "], in: s) { return .say(String(spoken.dropFirst(n))) }
         if let n = afterCount(["type "], in: s) { return .type(String(spoken.dropFirst(n))) }
         if let rest = after(["press ", "hit "], in: s), let combo = keyCombo(rest) { return combo }
         if let rest = after(["move ", "pointer ", "go "], in: s), let m = movement(rest) { return m }

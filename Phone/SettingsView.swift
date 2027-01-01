@@ -12,8 +12,18 @@ struct SettingsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
+                    Button { app.setHardDay(!prefs.hardDay) } label: {
+                        BigLabel(prefs.hardDay ? "Hard day is on. Tap for your usual settings" : "Hard day", look: look, filled: prefs.hardDay)
+                    }
+                    Text("Calmer light, steadier touch and more time, all at once. You can also say hard day, or normal day.")
                     NavigationLink { TeachView(app: app, voice: voice, look: look) } label: {
                         BigLabel("Teach it my voice", look: look, filled: true)
+                    }
+                    NavigationLink { RoutinesView(app: app, voice: voice, prefs: prefs, look: look) } label: {
+                        BigLabel("One sound, many steps", look: look)
+                    }
+                    NavigationLink { ShareView(app: app, voice: voice, prefs: prefs, look: look) } label: {
+                        BigLabel("Share or load a setup", look: look)
                     }
                     title("Seeing")
                     ForEach(Look.all.indices, id: \.self) { i in
@@ -45,11 +55,14 @@ struct SettingsView: View {
                     if prefs.steady {
                         dial("How long to hold a button", $prefs.steadyHold, 0...1, 0.1, "%.1f seconds")
                     }
+                    title("Safety")
+                    Toggle("Ask before I click things like Send, Delete or Buy", isOn: $prefs.careful)
                     title("Pointing")
                     Toggle("Click when the pointer rests", isOn: $prefs.dwell)
                     dial("Rest time before clicking", $prefs.dwellTime, 0.4...5, 0.2, "%.1f seconds")
                     dial("Pointer speed", $prefs.pointerSpeed, 0.5...6, 0.25, "%.2f")
                     dial("Head pointer speed", $prefs.headSpeed, 0.2...4, 0.2, "%.1f")
+                    Toggle("Head pointer: open my mouth to click", isOn: $prefs.mouthClick)
                     Toggle("Head pointer: swap left and right", isOn: $prefs.headFlipX)
                     Toggle("Head pointer: swap up and down", isOn: $prefs.headFlipY)
                     Toggle("Say each key as I type", isOn: $prefs.speakKeys)
@@ -109,12 +122,8 @@ struct TeachView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if let now = app.teaching {
-                    Text("Say").font(.system(size: 30))
-                    Text(now).font(.system(size: 60, weight: .heavy)).minimumScaleFactor(0.5)
-                    Text("\(app.teachCount) of \(VoiceBook.examplesWanted)").font(.system(size: 36, weight: .bold))
-                    Button { app.skipLesson() } label: { BigLabel("Skip", look: look) }
-                    Button { app.stopTeaching() } label: { BigLabel("Stop for now", look: look, filled: true) }
+                if app.teaching != nil {
+                    LessonView(app: app, look: look)
                 } else {
                     Text("Say each one however it comes out. Any sound works if you make it the same way each time. You can stop whenever you like and carry on later.")
                     Button {
@@ -186,5 +195,21 @@ struct FixView: View {
     private func choose(_ text: String) {
         app.correct(to: text)
         dismiss()
+    }
+}
+
+/// Shown while it is learning one phrase or sound.
+struct LessonView: View {
+    @ObservedObject var app: Controller
+    let look: Look
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Say").font(.system(size: 30))
+            Text(app.teaching ?? "").font(.system(size: 60, weight: .heavy)).minimumScaleFactor(0.5)
+            Text("\(app.teachCount) of \(VoiceBook.examplesWanted)").font(.system(size: 36, weight: .bold))
+            Button { app.skipLesson() } label: { BigLabel("Skip", look: look) }
+            Button { app.stopTeaching() } label: { BigLabel("Stop for now", look: look, filled: true) }
+        }
     }
 }
