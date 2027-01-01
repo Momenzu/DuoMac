@@ -187,9 +187,15 @@ struct OnTop: View {
         } else if let name = app.routine {
             VStack {
                 Spacer()
-                Button { app.stopEverything() } label: { BigLabel("Stop \(name)", look: look, filled: true) }
-                    .buttonStyle(TouchStyle(app: app))
-                    .padding(20)
+                Button { app.stopEverything() } label: {
+                    Text("Stop \(name)").font(.system(size: 40, weight: .heavy)).minimumScaleFactor(0.5).lineLimit(2)
+                        .frame(maxWidth: .infinity, minHeight: 110)
+                        .background(look.accent, in: RoundedRectangle(cornerRadius: 20))
+                        .foregroundStyle(look.onAccent)
+                }
+                .buttonStyle(TouchStyle(app: app))
+                .padding(16)
+                .background(look.back)
             }
         }
     }

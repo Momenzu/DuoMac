@@ -72,6 +72,7 @@ struct RoutinesView: View {
 
     private func field(_ prompt: String, _ text: Binding<String>) -> some View {
         TextField(prompt, text: text)
+            .autocorrectionDisabled().textInputAutocapitalization(.never)
             .font(.system(size: 28)).padding(16)
             .background(look.key, in: RoundedRectangle(cornerRadius: 12))
     }
