@@ -77,6 +77,14 @@ final class Prefs: ObservableObject {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(routines), forKey: "routines") }
     }
 
+    // Call for help. These stay on this device, and aren't part of a shared setup.
+    @AppStorage("helpName") var helpName = ""
+    @AppStorage("helpNumber") var helpNumber = ""
+    @AppStorage("helpMessage") var helpMessage = HelpCall.usual
+    /// Sends through the Shortcuts app instead of waiting for a tap on Send.
+    @AppStorage("helpAlone") var helpAlone = false
+    var helpReady: Bool { !HelpCall.number(helpNumber).isEmpty }
+
     /// Things this person says often. They stay on this device, and aren't part of a shared setup.
     @Published var phrases: [String] = UserDefaults.standard.stringArray(forKey: "phrases") ?? Prefs.firstPhrases {
         didSet { UserDefaults.standard.set(phrases, forKey: "phrases") }
@@ -194,6 +202,16 @@ struct TouchStyle: ButtonStyle {
     }
 }
 
+/// A size that grows on an iPad, where there is room for larger words.
+@MainActor func padded(_ size: CGFloat) -> CGFloat {
+    UIDevice.current.userInterfaceIdiom == .pad ? (size * 1.35).rounded() : size
+}
+
+/// Hint words in an empty box, in the chosen color. Apple's own grey is too faint for low vision.
+func hint(_ text: String, _ look: Look) -> Text {
+    Text(text).foregroundStyle(look.ink.opacity(0.8))
+}
+
 struct BigLabel: View {
     let text: String
     let look: Look
@@ -207,9 +225,9 @@ struct BigLabel: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 28, weight: .bold))
+            .font(.system(size: padded(28), weight: .bold))
             .lineLimit(2).minimumScaleFactor(0.6)
-            .frame(maxWidth: .infinity, minHeight: 64)
+            .frame(maxWidth: .infinity, minHeight: padded(64))
             .padding(.horizontal, 12)
             .background(filled ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 14))
             .foregroundStyle(filled ? look.onAccent : look.ink)

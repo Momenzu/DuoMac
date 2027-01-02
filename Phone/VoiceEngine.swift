@@ -53,7 +53,7 @@ final class VoiceEngine: ObservableObject {
     private var text = ""
     private var turn = 0
 
-    private static let alwaysHeard: Set<String> = ["stop typing", "stop listening", "scratch that", "new line"]
+    private static let alwaysHeard: Set<String> = ["call for help", "stop typing", "stop listening", "scratch that", "new line"]
 
     init() {
         if let d = try? Data(contentsOf: Self.file), let s = try? JSONDecoder().decode(Saved.self, from: d) {

@@ -51,6 +51,12 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     private var page: AVSpeechUtterance?
     private var shortly = false
     private var rest = RestTimer()
+    /// Seconds until help is asked for. Nil when it isn't counting.
+    @Published private(set) var helpIn: Int?
+    private var helpTurn = 0
+    private var helpBegan = Date.distantPast
+    private var helpText = ""
+    private var helpWaiting = false      // Shortcuts hasn't answered yet
     private var playing = 0      // changes whenever a routine starts or must stop
 
     var pose = Pose.Kind.laptop
@@ -126,6 +132,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     func sleep() {
         setHead(false)
         voice.stop()
+        if helpIn != nil { helpTurn += 1; helpIn = nil }
         endRoutine()
         asking = nil
         marks = []
@@ -224,6 +231,77 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         m.key = e.browser
         link.send(m)
         speak(e.saying + ". Say show numbers to choose something")
+    }
+
+    // MARK: Call for help
+
+    private var helper: String { prefs.helpName.isEmpty ? "your person" : prefs.helpName }
+
+    func callForHelp(test: Bool = false) {
+        guard helpIn == nil else { return }
+        guard prefs.helpReady else { speak("Choose who to ask first, in settings, under Call for help"); return }
+        endRoutine()
+        helpText = test ? HelpCall.test : prefs.helpMessage.isEmpty ? HelpCall.usual : prefs.helpMessage
+        // With a Send button to press, there is nothing to cancel.
+        guard prefs.helpAlone else { writeHelp(); return }
+        helpTurn += 1
+        helpBegan = Date()
+        speak("Asking \(helper) for help. Tap to cancel")
+        count(5, helpTurn)
+    }
+
+    private func count(_ n: Int, _ mine: Int) {
+        guard helpTurn == mine else { return }
+        guard n > 0 else { helpIn = nil; sendHelp(); return }
+        helpIn = n
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.count(n - 1, mine) }
+    }
+
+    func cancelHelp() {
+        // A shaky second tap on Get help must not cancel it.
+        guard helpIn != nil, Date().timeIntervalSince(helpBegan) > 1 else { return }
+        helpTurn += 1
+        helpIn = nil
+        speak("Cancelled. Nothing was sent")
+    }
+
+    private func sendHelp() {
+        if demo { speak("Practice: this would ask \(helper)"); return }
+        guard let url = HelpCall.link(message: helpText) else { writeHelp(); return }
+        helpWaiting = true
+        UIApplication.shared.open(url) { opened in
+            if !opened { self.helpWaiting = false; self.writeHelp() }
+        }
+    }
+
+    /// The message, ready to go, with Apple's own Send button.
+    private func writeHelp() {
+        if demo { speak("Practice: a message to \(helper) would open"); return }
+        let shown = MainActor.assumeIsolated {
+            HelpMessage.show(to: HelpCall.number(prefs.helpNumber), text: helpText) { sent in
+                self.speak(sent ? "Sent to \(self.helper)" : "It wasn't sent")
+            }
+        }
+        speak(shown ? "Your message to \(helper) is ready. Tap Send" : "This device can't send messages")
+    }
+
+    func helpCame(back link: String) -> Bool {
+        guard let worked = HelpCall.result(of: link) else { return false }
+        guard helpWaiting else { return true }      // not something we asked for
+        helpWaiting = false
+        if worked { speak("Your message to \(helper) is on its way") }
+        else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { self.writeHelp() } }
+        return true
+    }
+
+    /// Back in the app, but Shortcuts never said how it went.
+    func checkHelp() {
+        guard helpWaiting else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            guard self.helpWaiting, UIApplication.shared.applicationState == .active else { return }
+            self.helpWaiting = false
+            self.writeHelp()
+        }
     }
 
     // MARK: Reading a page
@@ -608,6 +686,13 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     }
 
     func run(_ phrase: String, dictating: Bool, inRoutine: Bool = false) {
+        if helpIn != nil {
+            switch VoiceCommand.parse(phrase, dictating: false) {
+            case .cancel, .answer(false): cancelHelp()
+            default: break          // it carries on, because a stray sound must not stop it
+            }
+            return
+        }
         let asText = dictating && asking == nil
         // A routine can't start another, so none can go round forever.
         if !asText, !inRoutine, asking == nil, let r = Routine.named(phrase, in: prefs.routines) { play(r); return }
@@ -652,6 +737,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         case .hardDay(let on): setHardDay(on)
         case .say(let t): speak(t)
         case .whatHappened: link.send(ClientMessage(.changes))
+        case .getHelp: callForHelp()
         case .numbers(let on): showNumbers(on)
         case .page(let short): readPage(short: short)
         case .phrases:

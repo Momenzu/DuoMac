@@ -22,6 +22,7 @@ enum VoiceCommand: Equatable {
     case numbers(Bool)
     case page(short: Bool)                  // read it all, or only sum it up
     case phrases
+    case getHelp
     case pick(Int)
     case web(Errand)
     case answer(Bool)
@@ -66,7 +67,7 @@ enum VoiceCommand: Equatable {
         "press up", "press down", "press left", "press right",
         "move up", "move down", "move left", "move right", "softer light", "normal light",
         "hard day", "normal day", "what happened", "yes", "no",
-        "show numbers", "hide numbers", "my phrases", "read this page", "sum this up"
+        "show numbers", "hide numbers", "my phrases", "read this page", "sum this up", "call for help"
     ] + numberWords
     /// Worth teaching, because "show numbers" then needs only these.
     static let numberWords = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine"]
@@ -89,6 +90,8 @@ enum VoiceCommand: Equatable {
         case "stop listening", "go to sleep": return .stopListening
         case "command mode", "stop dictation", "stop typing": return .dictation(false)
         case "scratch that": return .scratch
+        // Even while typing by voice. There is always time to cancel.
+        case "call for help", "get help", "i need help": return .getHelp
         case "new line", "newline": return .key("return", [])
         default: break
         }

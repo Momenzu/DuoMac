@@ -26,16 +26,17 @@ struct RoutinesView: View {
                     editor
                 }
             }
-            .font(.system(size: 26, weight: .semibold))
+            .font(.system(size: padded(26), weight: .semibold))
             .padding(22)
         }
         .background(look.back).foregroundStyle(look.ink)
+        .bigBack(look)
         .onDisappear { app.stopTeaching() }
     }
 
     private func saved(_ r: Routine) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(r.name).font(.system(size: 36, weight: .heavy)).accessibilityAddTraits(.isHeader)
+            Text(r.name).font(.system(size: padded(36), weight: .heavy)).accessibilityAddTraits(.isHeader)
             Text(r.steps.joined(separator: ", then "))
             Button { app.play(r) } label: { BigLabel("Do it now", look: look, filled: true) }
             Button { app.teach([r.name]) } label: {
@@ -51,13 +52,10 @@ struct RoutinesView: View {
     }
 
     @ViewBuilder private var editor: some View {
-        Text("Make one").font(.system(size: 36, weight: .heavy)).accessibilityAddTraits(.isHeader)
+        Text("Make one").font(.system(size: padded(36), weight: .heavy)).accessibilityAddTraits(.isHeader)
         Text("Give it a name, such as start mail. Add the steps in order. Then teach it a word, a hum or any sound.")
         field("Name", $name)
-        ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
-            Button { steps.remove(at: i) } label: { BigLabel("\(i + 1). \(step). Tap to remove", look: look) }
-        }
-        Text("Add a step").font(.system(size: 30, weight: .heavy))
+        Text("Add a step").font(.system(size: padded(30), weight: .heavy))
         field("An app, a button or some words", $detail)
         row("Open this app", "open ")
         row("Click this button", "click ")
@@ -67,14 +65,19 @@ struct RoutinesView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 10)], spacing: 10) {
             ForEach(Self.common, id: \.self) { c in Button { add(c) } label: { BigLabel(c, look: look) } }
         }
+        // Below the buttons, so adding a step never moves the next button you were about to press.
+        if !steps.isEmpty { Text("Your steps").font(.system(size: padded(30), weight: .heavy)) }
+        ForEach(Array(steps.enumerated()), id: \.offset) { i, step in
+            Button { if steps.indices.contains(i) { steps.remove(at: i) } } label: { BigLabel("\(i + 1). \(step). Tap to remove", look: look) }
+        }
         if let problem { Text(problem).bold() }
         Button { save() } label: { BigLabel("Save", look: look, filled: true) }
     }
 
     private func field(_ prompt: String, _ text: Binding<String>) -> some View {
-        TextField(prompt, text: text)
+        TextField(prompt, text: text, prompt: hint(prompt, look))
             .autocorrectionDisabled().textInputAutocapitalization(.never)
-            .font(.system(size: 28)).padding(16)
+            .font(.system(size: padded(28))).padding(16)
             .background(look.key, in: RoundedRectangle(cornerRadius: 12))
     }
 
@@ -91,6 +94,7 @@ struct RoutinesView: View {
         guard steps.count < Routine.maxSteps else { problem = "That's the most steps it can hold"; return }
         problem = nil
         steps.append(step)
+        app.speak("Step \(steps.count): \(step)")
     }
 
     private func save() {
@@ -130,10 +134,11 @@ struct ShareView: View {
                 Text("Only load one from somebody you trust. Its routines can control your Mac.")
                 if let problem { Text(problem).bold() }
             }
-            .font(.system(size: 28, weight: .semibold))
+            .font(.system(size: padded(28), weight: .semibold))
             .padding(22)
         }
         .background(look.back).foregroundStyle(look.ink)
+        .bigBack(look)
         .onAppear { file = write() }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.json]) { load($0) }
         .alert("Use this setup?", isPresented: Binding(get: { loaded != nil }, set: { if !$0 { loaded = nil } })) {

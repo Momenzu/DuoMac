@@ -104,6 +104,7 @@ It asks for each command five times. Say it however it comes out. Any sound work
 - **My phrases:** choose Talk, then My phrases, or say "my phrases". Tap one to say it aloud or type it
 - **Speak for me:** say, then the words you want your iPhone or iPad to say aloud
 - **Hard days:** hard day, normal day
+- **Help:** call for help
 - **Other:** open Safari, screenshot, stop listening, help
 
 ## By touch
@@ -124,6 +125,7 @@ Choose the gear in DuoMac.
 
 - **Hard day:** one button, or say "hard day". It gives you softer light, steadier touch, big keys and more time to speak. Nothing clicks by itself. Say "normal day" to get your own settings back.
 - **One sound, many steps:** put several steps behind one word, hum or other sound, such as opening Mail and starting a message.
+- **Call for help:** messages one person you trust. You tap Send, or DuoMac sends it for you after 5 seconds through Apple's Shortcuts app, with time to cancel. It is not an emergency service, so call your local emergency number in an emergency. This part is new, so send a test message before you rely on it.
 - **Remind me to rest:** a spoken reminder after 10 to 120 minutes of use. It never interrupts you, and it is off until you turn it on.
 - **Ask before I click:** asks yes or no before clicking things like Send, Delete or Buy. It checks the button's name, so it can't catch buttons without one, and it doesn't check keys such as Return.
 - **Open my mouth to click:** works with the head pointer. It learns how your mouth rests first, so keep it relaxed for the first few seconds.

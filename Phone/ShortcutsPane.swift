@@ -81,9 +81,9 @@ struct ShortcutsPane: View {
         let name = !on ? item.id : numbered ? "Hide numbers" : app.carrying ? "Drop" : "Stop highlight"
         return Button { if app.accepts(item.id) { item.run(app) } } label: {
             VStack(spacing: 2) {
-                if h > 58 { Image(systemName: item.image).font(.system(size: min(30, h * 0.34), weight: .bold)) }
+                if h > 58 { Image(systemName: item.image).font(.system(size: min(44, h * 0.34), weight: .bold)) }
                 Text(name)
-                    .font(.system(size: 24, weight: .bold))
+                    .font(.system(size: max(24, min(38, h * 0.36)), weight: .bold))      // larger on an iPad
                     .lineLimit(h > 80 ? 2 : 1).minimumScaleFactor(0.5)
                     .multilineTextAlignment(.center)
             }

@@ -5,6 +5,7 @@ struct PhrasesPane: View {
     @ObservedObject var app: Controller
     @ObservedObject var prefs: Prefs
     let look: Look
+    let big: Bool
     @State private var changing = false
 
     var body: some View {
@@ -14,30 +15,30 @@ struct PhrasesPane: View {
                 choice("Type it", on: prefs.phrasesType) { prefs.phrasesType = true }
                 choice("Change", on: false) { changing = true }
             }
-            .frame(height: 58)
+            .frame(height: big ? 84 : 58)
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 6)], spacing: 6) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: big ? 250 : 165), spacing: 6)], spacing: 6) {
                     ForEach(Array(prefs.phrases.enumerated()), id: \.offset) { _, p in
                         Button { if app.accepts(p) { app.use(phrase: p) } } label: {
-                            Text(p).font(.system(size: 28, weight: .bold))
+                            Text(p).font(.system(size: big ? 38 : 28, weight: .bold))
                                 .lineLimit(3).minimumScaleFactor(0.6).multilineTextAlignment(.center)
                                 .padding(.horizontal, 10)
-                                .frame(maxWidth: .infinity, minHeight: 88)
+                                .frame(maxWidth: .infinity, minHeight: big ? 128 : 88)
                                 .background(look.key, in: RoundedRectangle(cornerRadius: 12))
                                 .foregroundStyle(look.ink)
                         }
                         .accessibilityHint(prefs.phrasesType ? "Types this on your Mac" : "Says this aloud")
                     }
                 }
-                if prefs.phrases.isEmpty { Text("Choose Change to add a phrase").font(.system(size: 28, weight: .bold)).padding() }
+                if prefs.phrases.isEmpty { Text("Choose Change to add a phrase").font(.system(size: padded(28), weight: .bold)).padding() }
             }
         }
-        .sheet(isPresented: $changing) { PhrasesEditor(app: app, prefs: prefs, look: look) }
+        .sheet(isPresented: $changing) { PhrasesEditor(app: app, prefs: prefs, look: look).presentationSizing(.page) }
     }
 
     private func choice(_ name: String, on: Bool, _ act: @escaping () -> Void) -> some View {
         Button { if app.accepts(name) { act() } } label: {
-            Text(name).font(.system(size: 28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
+            Text(name).font(.system(size: big ? 38 : 28, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 12))
                 .foregroundStyle(on ? look.onAccent : look.ink)
@@ -56,15 +57,15 @@ struct PhrasesEditor: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("My phrases").font(.system(size: 36, weight: .heavy)).accessibilityAddTraits(.isHeader)
-                TextField("Write a new one", text: $new, axis: .vertical)
-                    .font(.system(size: 30)).padding(16)
+                Text("My phrases").font(.system(size: padded(36), weight: .heavy)).accessibilityAddTraits(.isHeader)
+                TextField("Write a new one", text: $new, prompt: hint("Write a new one", look), axis: .vertical)
+                    .font(.system(size: padded(30))).padding(16)
                     .background(look.key, in: RoundedRectangle(cornerRadius: 12))
                 Button { add() } label: { BigLabel("Add it", look: look, filled: true) }
                 Text("New ones go first. They stay on this device.")
                 ForEach(Array(prefs.phrases.enumerated()), id: \.offset) { i, p in
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(p).font(.system(size: 30, weight: .heavy))
+                        Text(p).font(.system(size: padded(30), weight: .heavy))
                         HStack(spacing: 24) {
                             Button { move(i) } label: { BigLabel("Move first", look: look) }.disabled(i == 0)
                             Button { if prefs.phrases.indices.contains(i) { prefs.phrases.remove(at: i) } } label: { BigLabel("Delete", look: look) }
@@ -74,7 +75,7 @@ struct PhrasesEditor: View {
                     .padding(.top, 10)
                 }
             }
-            .font(.system(size: 26, weight: .semibold))
+            .font(.system(size: padded(26), weight: .semibold))
             .padding(22)
         }
         .safeAreaInset(edge: .bottom) {

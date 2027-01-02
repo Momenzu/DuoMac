@@ -14,6 +14,7 @@ struct ControlPane: View {
     let big: Bool
     @State private var settings = false
     @State private var fixing = false
+    @State private var wasListening = false
     @State private var asking = false
 
     var body: some View {
@@ -35,8 +36,8 @@ struct ControlPane: View {
         .padding(6)
         .buttonStyle(TouchStyle(app: app))
         .sheet(isPresented: $settings) { SettingsView(app: app, voice: voice, prefs: prefs, look: look) }
-        .sheet(isPresented: $fixing) { FixView(app: app, voice: voice, look: look) }
-        .sheet(isPresented: $asking) { RequestView(app: app, look: look) }
+        .sheet(isPresented: $fixing) { FixView(app: app, voice: voice, look: look, resume: wasListening).presentationSizing(.page) }
+        .sheet(isPresented: $asking) { RequestView(app: app, look: look).presentationSizing(.page) }
     }
 
     /// Two columns, so every icon stays tall enough to see and hit.
@@ -98,7 +99,7 @@ struct ControlPane: View {
         switch shown {
         case "keys": Keyboard(app: app, look: look, compact: true)
         case "talk": talk
-        case "phrases": PhrasesPane(app: app, prefs: prefs, look: look)
+        case "phrases": PhrasesPane(app: app, prefs: prefs, look: look, big: big)
         case "cuts": ShortcutsPane(app: app, look: look, short: closed)
         default: Keyboard(app: app, look: look, compact: false)
         }
@@ -113,21 +114,23 @@ struct ControlPane: View {
                 wide("My phrases") { prefs.pane = "phrases" }
             }
             Text(app.heard.isEmpty ? "Try: show numbers, open Safari, or find a teddy bear on Amazon" : "Heard: \(app.heard)")
-                .font(.system(size: 28, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
+                .font(.system(size: big ? 36 : 28, weight: .bold)).lineLimit(2).minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
-                wide("That's wrong") { voice.stop(); fixing = true }.disabled(app.heard.isEmpty)
+                wide("That's wrong") { wasListening = voice.listening; voice.stop(); fixing = true }.disabled(app.heard.isEmpty)
                 wide(app.dictating ? "Stop typing" : "Type for me", on: app.dictating) {
                     app.run(app.dictating ? "stop typing" : "start typing", dictating: false)
                 }
                 wide(app.headOn ? "Head off" : "Head pointer", on: app.headOn) { app.setHead(!app.headOn) }
+                // Only once somebody has been chosen.
+                if prefs.helpReady { wide("Get help") { app.callForHelp() } }
             }
         }
     }
 
     private func wide(_ t: String, on: Bool = false, _ act: @escaping () -> Void) -> some View {
         Button { if app.accepts(t) { act() } } label: {
-            Text(t).font(.system(size: 28, weight: .bold)).lineLimit(2).minimumScaleFactor(0.5)
+            Text(t).font(.system(size: big ? 42 : 28, weight: .bold)).lineLimit(2).minimumScaleFactor(0.5)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(on ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 12))

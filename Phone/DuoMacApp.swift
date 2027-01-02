@@ -8,10 +8,10 @@ struct DuoMacApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(app: app, link: app.link, prefs: app.prefs)
-                .onOpenURL { app.offer(link: $0.absoluteString) }
+                .onOpenURL { if !app.helpCame(back: $0.absoluteString) { app.offer(link: $0.absoluteString) } }
                 .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
                 .onChange(of: phase) { _, now in
-                    if now == .active { app.wake() }
+                    if now == .active { app.wake(); app.checkHelp() }
                     if now == .background { app.sleep() }
                 }
         }
@@ -56,7 +56,7 @@ struct PairView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                Text("Pair your Mac").font(.system(size: 44, weight: .heavy))
+                Text("Pair your Mac").font(.system(size: padded(44), weight: .heavy))
                 Text("1. Open DuoMac Helper on your Mac.\n2. Choose Copy pairing code there.\n3. Tap the button below. Copying on your Mac also copies to this device when both use the same Apple Account.")
                 Button {
                     if !app.offer(link: UIPasteboard.general.string ?? "") {
@@ -70,7 +70,7 @@ struct PairView: View {
                 Button { app.demo = true } label: { BigLabel("Try the layouts", look: look) }
                 #endif
             }
-            .font(.system(size: 28))
+            .font(.system(size: padded(28)))
             .padding(28)
         }
     }
@@ -184,13 +184,15 @@ struct OnTop: View {
     let look: Look
 
     var body: some View {
-        if let q = app.asking {
+        if let n = app.helpIn {
+            HelpCountdown(app: app, seconds: n, look: look)
+        } else if let q = app.asking {
             AskView(app: app, question: q, look: look)
         } else if let name = app.routine ?? (app.reading ? "reading" : nil) {
             VStack {
                 Spacer()
                 Button { app.stopEverything() } label: {
-                    Text("Stop \(name)").font(.system(size: 40, weight: .heavy)).minimumScaleFactor(0.5).lineLimit(2)
+                    Text("Stop \(name)").font(.system(size: padded(40), weight: .heavy)).minimumScaleFactor(0.5).lineLimit(2)
                         .frame(maxWidth: .infinity, minHeight: 110)
                         .background(look.accent, in: RoundedRectangle(cornerRadius: 20))
                         .foregroundStyle(look.onAccent)
@@ -212,7 +214,7 @@ private struct AskView: View {
     var body: some View {
         VStack(spacing: 24) {
             Text("Click \(question.name)?")
-                .font(.system(size: 44, weight: .heavy)).multilineTextAlignment(.center).minimumScaleFactor(0.5)
+                .font(.system(size: padded(44), weight: .heavy)).multilineTextAlignment(.center).minimumScaleFactor(0.5)
             HStack(spacing: 48) {
                 choice("No", filled: false) { app.answer(false) }
                 choice("Yes", filled: true) { app.answer(true) }
@@ -229,7 +231,7 @@ private struct AskView: View {
 
     private func choice(_ name: String, filled: Bool, _ act: @escaping () -> Void) -> some View {
         Button { if app.accepts(name) { act() } } label: {
-            Text(name).font(.system(size: 60, weight: .heavy))
+            Text(name).font(.system(size: padded(60), weight: .heavy))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(filled ? look.accent : look.key, in: RoundedRectangle(cornerRadius: 20))
                 .foregroundStyle(filled ? look.onAccent : look.ink)

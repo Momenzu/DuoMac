@@ -6,7 +6,6 @@ struct SettingsView: View {
     @ObservedObject var prefs: Prefs
     let look: Look
     @Environment(\.dismiss) private var dismiss
-    @State private var unpairing = false
 
     var body: some View {
         NavigationStack {
@@ -19,67 +18,21 @@ struct SettingsView: View {
                     NavigationLink { TeachView(app: app, voice: voice, look: look) } label: {
                         BigLabel("Teach it my voice", look: look, filled: true)
                     }
-                    NavigationLink { RoutinesView(app: app, voice: voice, prefs: prefs, look: look) } label: {
-                        BigLabel("One sound, many steps", look: look)
-                    }
-                    NavigationLink { ShareView(app: app, voice: voice, prefs: prefs, look: look) } label: {
-                        BigLabel("Share or load a setup", look: look)
-                    }
-                    title("Seeing")
-                    ForEach(Look.all.indices, id: \.self) { i in
-                        Button { prefs.lookIndex = i } label: {
-                            BigLabel(Look.all[i].0, look: look, filled: prefs.lookIndex == i)
+                    // Side by side where there is room, so there is less to scroll.
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 14)], spacing: 14) {
+                        NavigationLink { RoutinesView(app: app, voice: voice, prefs: prefs, look: look) } label: {
+                            BigLabel("One sound, many steps", look: look)
                         }
-                        .accessibilityAddTraits(prefs.lookIndex == i ? .isSelected : [])
+                        NavigationLink { ShareView(app: app, voice: voice, prefs: prefs, look: look) } label: {
+                            BigLabel("Share or load a setup", look: look)
+                        }
+                        NavigationLink { HelpView(app: app, prefs: prefs, look: look) } label: {
+                            BigLabel(prefs.helpReady ? "Call for help: \(prefs.helpName)" : "Call for help", look: look)
+                        }
+                        ForEach(SettingsPage.Kind.allCases, id: \.self) { page($0) }
                     }
-                    dial("Magnification", $prefs.zoom, 1...12, 0.5, "%.1f times")
-                    Toggle("Always fill the screen. Turn off to see the whole Mac at once", isOn: $prefs.fillScreen)
-                    dial("Pointer ring size", $prefs.ring, 40...220, 10, "%.0f")
-                    Toggle("Keep messages on the screen. Off, they slide away after a few seconds", isOn: $prefs.keepCaption)
-                    Toggle("Read out what I point at", isOn: $prefs.readPointer)
-                    dial("Speaking speed", $prefs.speechRate, 0.3...0.65, 0.05, "%.2f")
-                    title("Light sensitivity")
-                    Toggle("Softer light. Calmer colors and a darker Mac picture", isOn: Binding(
-                        get: { prefs.gentle }, set: { prefs.setGentle($0) }))
-                    if prefs.gentle {
-                        dial("Darken the picture", $prefs.dim, 0...0.8, 0.1, "%.1f")
-                        Toggle("Warmer picture, with less blue", isOn: $prefs.warm)
-                        Toggle("Turn white windows dark. Photos will look odd", isOn: $prefs.darkMac)
-                    }
-                    title("Hands")
-                    Text("Where should the buttons be?")
-                    hand("Use both hands", .both)
-                    hand("Left hand only", .left)
-                    hand("Right hand only", .right)
-                    Toggle("Steadier touch. Ignores brushes and accidental double presses", isOn: $prefs.steady)
-                    if prefs.steady {
-                        dial("How long to hold a button", $prefs.steadyHold, 0...1, 0.1, "%.1f seconds")
-                    }
-                    title("Rest")
-                    Toggle("Remind me to rest", isOn: $prefs.restOn)
-                    if prefs.restOn {
-                        dial("Remind me after", $prefs.restEvery, 10...120, 5, "%.0f minutes")
-                        Text("It waits until you finish what you're doing. If you stop for 5 minutes, the time starts again.")
-                    }
-                    title("Safety")
-                    Toggle("Ask before I click things like Send, Delete or Buy", isOn: $prefs.careful)
-                    title("Pointing")
-                    Toggle("Click when the pointer rests", isOn: $prefs.dwell)
-                    dial("Rest time before clicking", $prefs.dwellTime, 0.4...5, 0.2, "%.1f seconds")
-                    dial("Pointer speed", $prefs.pointerSpeed, 0.5...6, 0.25, "%.2f")
-                    dial("Head pointer speed", $prefs.headSpeed, 0.2...4, 0.2, "%.1f")
-                    Toggle("Head pointer: open my mouth to click", isOn: $prefs.mouthClick)
-                    Toggle("Head pointer: swap left and right", isOn: $prefs.headFlipX)
-                    Toggle("Head pointer: swap up and down", isOn: $prefs.headFlipY)
-                    Toggle("Say each key as I type", isOn: $prefs.speakKeys)
-                    title("Listening")
-                    dial("How long I can pause", $prefs.pause, 0.6...6, 0.2, "%.1f seconds")
-                    dial("How sure it must be of my taught phrases", $prefs.strictness, 0...1, 0.1, "%.1f")
-                    title("Connection")
-                    Toggle("Sharpest picture. Turn off on slow internet", isOn: $prefs.sharp)
-                    Button { unpairing = true } label: { BigLabel("Unpair this Mac", look: look) }
                 }
-                .font(.system(size: 26, weight: .semibold))
+                .font(.system(size: padded(26), weight: .semibold))
                 .padding(22)
             }
             .background(look.back).foregroundStyle(look.ink).tint(look.accent)
@@ -89,12 +42,123 @@ struct SettingsView: View {
                     .padding(.horizontal, 22).padding(.vertical, 10)
                     .background(look.back)
             }
-            .confirmationDialog("Unpair this Mac?", isPresented: $unpairing) {
-                Button("Unpair", role: .destructive) { dismiss(); app.link.setPairing(nil) }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
         .onDisappear { app.stopTeaching(); app.applyPrefs() }
         .overlay { OnTop(app: app, look: look) }
+        .presentationSizing(.page)       // more room on an iPad
+    }
+
+    private func page(_ kind: SettingsPage.Kind) -> some View {
+        NavigationLink { SettingsPage(kind: kind, app: app, prefs: prefs, look: look, close: { dismiss() }) } label: {
+            BigLabel(kind.rawValue, look: look)
+        }
+    }
+}
+
+/// One short page of settings, so there is little to scroll.
+struct SettingsPage: View {
+    enum Kind: String, CaseIterable {
+        case seeing = "Seeing and sound", light = "Light sensitivity", hands = "Hands and touch", pointing = "Pointing and clicking"
+        case listening = "Listening", care = "Rest and safety", connection = "Connection"
+    }
+    let kind: Kind
+    @ObservedObject var app: Controller
+    @ObservedObject var prefs: Prefs
+    let look: Look
+    let close: () -> Void
+    @State private var unpairing = false
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 26) {
+                title(kind.rawValue)
+                switch kind {
+                case .seeing: seeing
+                case .light: light
+                case .hands: hands
+                case .pointing: pointing
+                case .listening: listening
+                case .care: care
+                case .connection: connection
+                }
+            }
+            .font(.system(size: padded(26), weight: .semibold))
+            .padding(22)
+        }
+        .toggleStyle(BigToggle(look: look))
+        .background(look.back).foregroundStyle(look.ink)
+        .bigBack(look)
+        .onDisappear { app.applyPrefs() }
+    }
+
+    @ViewBuilder private var seeing: some View {
+        ForEach(Look.all.indices, id: \.self) { i in
+            Button { prefs.lookIndex = i } label: {
+                BigLabel(Look.all[i].0, look: look, filled: prefs.lookIndex == i)
+            }
+            .accessibilityAddTraits(prefs.lookIndex == i ? .isSelected : [])
+        }
+        dial("Magnification", $prefs.zoom, 1...12, 0.5, "%.1f times")
+        Toggle("Always fill the screen. Turn off to see the whole Mac at once", isOn: $prefs.fillScreen)
+        dial("Pointer ring size", $prefs.ring, 40...220, 10, "%.0f")
+        Toggle("Keep messages on the screen. Off, they slide away after a few seconds", isOn: $prefs.keepCaption)
+        Toggle("Read out what I point at", isOn: $prefs.readPointer)
+        Toggle("Say each key as I type", isOn: $prefs.speakKeys)
+        dial("Speaking speed", $prefs.speechRate, 0.3...0.65, 0.05, "%.2f")
+    }
+
+    @ViewBuilder private var light: some View {
+        Toggle("Softer light. Calmer colors and a darker Mac picture", isOn: Binding(
+            get: { prefs.gentle }, set: { prefs.setGentle($0) }))
+        if prefs.gentle {
+            dial("Darken the picture", $prefs.dim, 0...0.8, 0.1, "%.1f")
+            Toggle("Warmer picture, with less blue", isOn: $prefs.warm)
+            Toggle("Turn white windows dark. Photos will look odd", isOn: $prefs.darkMac)
+        }
+    }
+
+    @ViewBuilder private var hands: some View {
+        Text("Where should the buttons be?")
+        hand("Use both hands", .both)
+        hand("Left hand only", .left)
+        hand("Right hand only", .right)
+        Toggle("Steadier touch. Ignores brushes and accidental double presses", isOn: $prefs.steady)
+        if prefs.steady {
+            dial("How long to hold a button", $prefs.steadyHold, 0...1, 0.1, "%.1f seconds")
+        }
+    }
+
+    @ViewBuilder private var pointing: some View {
+        Toggle("Click when the pointer rests", isOn: $prefs.dwell)
+        dial("Rest time before clicking", $prefs.dwellTime, 0.4...5, 0.2, "%.1f seconds")
+        dial("Pointer speed", $prefs.pointerSpeed, 0.5...6, 0.25, "%.2f")
+        dial("Head pointer speed", $prefs.headSpeed, 0.2...4, 0.2, "%.1f")
+        Toggle("Head pointer: open my mouth to click", isOn: $prefs.mouthClick)
+        Toggle("Head pointer: swap left and right", isOn: $prefs.headFlipX)
+        Toggle("Head pointer: swap up and down", isOn: $prefs.headFlipY)
+    }
+
+    @ViewBuilder private var listening: some View {
+        dial("How long I can pause", $prefs.pause, 0.6...6, 0.2, "%.1f seconds")
+        dial("How sure it must be of my taught phrases", $prefs.strictness, 0...1, 0.1, "%.1f")
+    }
+
+    @ViewBuilder private var care: some View {
+        Toggle("Remind me to rest", isOn: $prefs.restOn)
+        if prefs.restOn {
+            dial("Remind me after", $prefs.restEvery, 10...120, 5, "%.0f minutes")
+            Text("It waits until you finish what you're doing. If you stop for 5 minutes, the time starts again.")
+        }
+        Toggle("Ask before I click things like Send, Delete or Buy", isOn: $prefs.careful)
+    }
+
+    @ViewBuilder private var connection: some View {
+        Toggle("Sharpest picture. Turn off on slow internet", isOn: $prefs.sharp)
+        Button { unpairing = true } label: { BigLabel("Unpair this Mac", look: look) }
+            .confirmationDialog("Unpair this Mac?", isPresented: $unpairing) {
+                Button("Unpair", role: .destructive) { close(); app.link.setPairing(nil) }
+            }
     }
 
     private func hand(_ name: String, _ h: Pose.Hand) -> some View {
@@ -103,7 +167,7 @@ struct SettingsView: View {
     }
 
     private func title(_ t: String) -> some View {
-        Text(t).font(.system(size: 36, weight: .heavy)).accessibilityAddTraits(.isHeader)
+        Text(t).font(.system(size: padded(36), weight: .heavy)).accessibilityAddTraits(.isHeader)
     }
 
     /// Big minus and plus buttons, because small sliders need fine movement.
@@ -119,6 +183,27 @@ struct SettingsView: View {
             }
         }
     }
+}
+
+/// A wide Back button that is always in reach, instead of Apple's small one.
+private struct BigBack: ViewModifier {
+    let look: Look
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarBackButtonHidden()
+            .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .bottom) {
+                Button { dismiss() } label: { BigLabel("Back", look: look, filled: true) }
+                    .padding(.horizontal, 22).padding(.vertical, 10)
+                    .background(look.back)
+            }
+    }
+}
+
+extension View {
+    func bigBack(_ look: Look) -> some View { modifier(BigBack(look: look)) }
 }
 
 struct TeachView: View {
@@ -142,8 +227,8 @@ struct TeachView: View {
                         app.teach(phrases.filter { voice.book.count($0) < VoiceBook.examplesWanted })
                     } label: { BigLabel("Teach the rest, hands-free", look: look, filled: true) }
 
-                    TextField("Your own command, such as open Safari", text: $custom)
-                        .font(.system(size: 26)).padding(14)
+                    TextField("Your own command, such as open Safari", text: $custom, prompt: hint("Your own command, such as open Safari", look))
+                        .font(.system(size: padded(26))).padding(14)
                         .background(look.key, in: RoundedRectangle(cornerRadius: 12))
                     Button {
                         let c = custom.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
@@ -159,7 +244,7 @@ struct TeachView: View {
                         .contextMenu { Button("Forget my examples", role: .destructive) { voice.forget(p) } }
                     }
                     if !voice.corrections.pairs.isEmpty {
-                        Text("What I've learned from your fixes").font(.system(size: 30, weight: .heavy))
+                        Text("What I've learned from your fixes").font(.system(size: padded(30), weight: .heavy))
                         ForEach(voice.corrections.pairs.keys.sorted(), id: \.self) { h in
                             Button { voice.unlearn(h) } label: {
                                 BigLabel("\(h) means \(voice.corrections.pairs[h] ?? ""). Tap to forget", look: look)
@@ -168,10 +253,11 @@ struct TeachView: View {
                     }
                 }
             }
-            .font(.system(size: 26, weight: .semibold))
+            .font(.system(size: padded(26), weight: .semibold))
             .padding(22)
         }
         .background(look.back).foregroundStyle(look.ink)
+        .bigBack(look)
         .onDisappear { app.stopTeaching() }
     }
 }
@@ -180,28 +266,34 @@ struct FixView: View {
     @ObservedObject var app: Controller
     @ObservedObject var voice: VoiceEngine
     let look: Look
+    /// The microphone stays off if it was off before.
+    let resume: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var meant = ""
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("I heard: \(app.heard)").font(.system(size: 34, weight: .heavy))
+                Text("I heard: \(app.heard)").font(.system(size: padded(34), weight: .heavy))
                 Text("What did you mean?")
-                TextField("Type it here", text: $meant)
+                TextField("Type it here", text: $meant, prompt: hint("Type it here", look))
                     .padding(14).background(look.key, in: RoundedRectangle(cornerRadius: 12))
                 Button { choose(meant) } label: { BigLabel("Remember this", look: look, filled: true) }
                     .disabled(meant.trimmingCharacters(in: .whitespaces).isEmpty)
                 ForEach(VoiceCommand.fixedPhrases, id: \.self) { p in
                     Button { choose(p) } label: { BigLabel(p, look: look) }
                 }
-                Button { dismiss() } label: { BigLabel("Cancel", look: look) }
             }
-            .font(.system(size: 28, weight: .semibold))
+            .font(.system(size: padded(28), weight: .semibold))
             .padding(22)
         }
+        .safeAreaInset(edge: .bottom) {
+            Button { dismiss() } label: { BigLabel("Cancel", look: look) }
+                .padding(.horizontal, 22).padding(.vertical, 10)
+                .background(look.back)
+        }
         .background(look.back).foregroundStyle(look.ink)
-        .onDisappear { voice.start() }
+        .onDisappear { if resume { voice.start() } }
     }
 
     private func choose(_ text: String) {
@@ -222,17 +314,17 @@ struct RequestView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("What should I do?").font(.system(size: 36, weight: .heavy)).accessibilityAddTraits(.isHeader)
+                Text("What should I do?").font(.system(size: padded(36), weight: .heavy)).accessibilityAddTraits(.isHeader)
                 Text("For example, find a teddy bear on Amazon.")
-                TextField("Write it here", text: $request)
-                    .font(.system(size: 30)).padding(16)
+                TextField("Write it here", text: $request, prompt: hint("Write it here", look))
+                    .font(.system(size: padded(30))).padding(16)
                     .background(look.key, in: RoundedRectangle(cornerRadius: 12))
                     .submitLabel(.go).onSubmit { go(request) }
                 Button { go(request) } label: { BigLabel("Do it", look: look, filled: true) }
                 Button { dismiss() } label: { BigLabel("Cancel", look: look) }
                 ForEach(Self.ready, id: \.self) { r in Button { go(r) } label: { BigLabel(r, look: look) } }
             }
-            .font(.system(size: 28, weight: .semibold))
+            .font(.system(size: padded(28), weight: .semibold))
             .padding(22)
         }
         .background(look.back).foregroundStyle(look.ink)
@@ -254,7 +346,7 @@ struct BigToggle: ToggleStyle {
         Button { configuration.isOn.toggle() } label: {
             VStack(alignment: .leading, spacing: 10) {
                 configuration.label.multilineTextAlignment(.leading)
-                Text(configuration.isOn ? "On" : "Off").font(.system(size: 30, weight: .heavy))
+                Text(configuration.isOn ? "On" : "Off").font(.system(size: padded(30), weight: .heavy))
                     .padding(.horizontal, 22).padding(.vertical, 6)
                     .background(configuration.isOn ? look.accent : look.back, in: Capsule())
                     .foregroundStyle(configuration.isOn ? look.onAccent : look.ink)
@@ -278,9 +370,9 @@ struct LessonView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
-            Text("Say").font(.system(size: 30))
-            Text(app.teaching ?? "").font(.system(size: 60, weight: .heavy)).minimumScaleFactor(0.5)
-            Text("\(app.teachCount) of \(VoiceBook.examplesWanted)").font(.system(size: 36, weight: .bold))
+            Text("Say").font(.system(size: padded(30)))
+            Text(app.teaching ?? "").font(.system(size: padded(60), weight: .heavy)).minimumScaleFactor(0.5)
+            Text("\(app.teachCount) of \(VoiceBook.examplesWanted)").font(.system(size: padded(36), weight: .bold))
             Button { app.skipLesson() } label: { BigLabel("Skip", look: look) }
             Button { app.stopTeaching() } label: { BigLabel("Stop for now", look: look, filled: true) }
         }

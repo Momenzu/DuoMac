@@ -51,7 +51,7 @@ struct ScreenPane: View {
                     // On top of the ring, so it never hides one.
                     ForEach(Array(app.marks.enumerated()), id: \.offset) { i, m in
                         Text("\(i + 1)")
-                            .font(.system(size: 26, weight: .heavy)).monospacedDigit()
+                            .font(.system(size: padded(26), weight: .heavy)).monospacedDigit()
                             .padding(.horizontal, 8).padding(.vertical, 2)
                             .background(look.accent, in: RoundedRectangle(cornerRadius: 8))
                             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.black, lineWidth: 2))
@@ -61,7 +61,7 @@ struct ScreenPane: View {
                     }
                 } else {
                     Text(waiting)
-                        .font(.system(size: 34, weight: .heavy))
+                        .font(.system(size: padded(34), weight: .heavy))
                         .multilineTextAlignment(.center)
                         .frame(width: view.width, height: view.height)
                 }
@@ -169,8 +169,8 @@ struct ScreenPane: View {
 
     private var caption: some View {
         Text(app.caption)
-            .font(.system(size: 26, weight: .bold))
-            .lineLimit(3).minimumScaleFactor(0.7).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
+            .font(.system(size: padded(26), weight: .bold))
+            .lineLimit(Int(padded(3))).minimumScaleFactor(0.7).truncationMode(.tail).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 6)
             .padding(.leading, max(14, inset.left)).padding(.trailing, max(14, inset.right))
