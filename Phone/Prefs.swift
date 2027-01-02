@@ -71,6 +71,8 @@ final class Prefs: ObservableObject {
     @AppStorage("beforeHardDay") private var beforeHardDay = Data()
     @AppStorage("careful") var careful = false
     @AppStorage("mouthClick") var mouthClick = false
+    @AppStorage("restOn") var restOn = false
+    @AppStorage("restEvery") var restEvery = 30.0     // minutes
     @Published var routines: [Routine] = Prefs.savedRoutines() {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(routines), forKey: "routines") }
     }
@@ -118,14 +120,14 @@ final class Prefs: ObservableObject {
         ("zoom", \.zoom, 1...12), ("pointerSpeed", \.pointerSpeed, 0.5...6), ("dwellTime", \.dwellTime, 0.4...5),
         ("speechRate", \.speechRate, 0.3...0.65), ("pause", \.pause, 0.6...6), ("strictness", \.strictness, 0...1),
         ("headSpeed", \.headSpeed, 0.2...4), ("ring", \.ring, 40...220), ("dim", \.dim, 0...0.8),
-        ("steadyHold", \.steadyHold, 0...1)
+        ("steadyHold", \.steadyHold, 0...1), ("restEvery", \.restEvery, 10...120)
     ]
     private static let switches: [(String, ReferenceWritableKeyPath<Prefs, Bool>)] = [
         ("openControls", \.openControls), ("closedControls", \.closedControls), ("fillScreen", \.fillScreen),
         ("dwell", \.dwell), ("readPointer", \.readPointer), ("speakKeys", \.speakKeys),
         ("headFlipX", \.headFlipX), ("headFlipY", \.headFlipY), ("gentle", \.gentle), ("warm", \.warm),
         ("darkMac", \.darkMac), ("steady", \.steady), ("keepCaption", \.keepCaption), ("careful", \.careful),
-        ("mouthClick", \.mouthClick)
+        ("mouthClick", \.mouthClick), ("restOn", \.restOn)
     ]
 
     func setup(corrections: Corrections) -> Setup {

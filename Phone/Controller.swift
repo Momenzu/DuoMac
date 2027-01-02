@@ -50,6 +50,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     private var readingTurn = 0
     private var page: AVSpeechUtterance?
     private var shortly = false
+    private var rest = RestTimer()
     private var playing = 0      // changes whenever a routine starts or must stop
 
     var pose = Pose.Kind.laptop
@@ -68,6 +69,7 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     private var lastTouch = (id: "", at: Date.distantPast)
 
     private let speaker = AVSpeechSynthesizer()
+    private var lastUse = Date.distantPast
     private var utterance: AVSpeechUtterance?
     private var ticker: Timer?
     private var captionTimer: Timer?
@@ -89,6 +91,11 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
         voice.onProblem = { [weak self] in self?.speak($0) }
         head.onMove = { [weak self] dx, dy in self?.move(dx, dy) }
         head.onProblem = { [weak self] in self?.speak($0); self?.setHead(false) }
+        link.onUse = { [weak self] in
+            guard let self else { return }
+            self.lastUse = Date()
+            self.rest.used(self.lastUse)
+        }
         head.onOpenMouth = { [weak self] in
             guard let self, self.asking == nil, !self.voice.hearing else { return }
             self.click()
@@ -379,7 +386,23 @@ final class Controller: NSObject, ObservableObject, AVSpeechSynthesizerDelegate 
     func readHere() { link.send(ClientMessage(.describe)) }
 
     /// Hover-to-click: after a move, resting in one place long enough clicks once.
+    /// Said and shown, and nothing more: no button appears where a finger might be, and nothing is interrupted.
+    private func suggestRest() {
+        guard prefs.restOn else { rest.reset(); return }
+        #if targetEnvironment(simulator)
+        let minute = demo ? 1.0 : 60.0      // so it can be tried without waiting
+        #else
+        let minute = 60.0
+        #endif
+        let busy = voice.hearing || speaker.isSpeaking || reading || dragging || dictating || asking != nil || routine != nil || teaching != nil
+            || Date().timeIntervalSince(lastUse) < 1.5
+        if rest.due(Date(), every: prefs.restEvery * minute, busy: busy) {
+            speak("You've been going for a while. Time for a little rest, if you'd like one")
+        }
+    }
+
     private func tick() {
+        suggestRest()
         let drift = hypot(pointer.x - restPoint.x, pointer.y - restPoint.y)
         if drift > (prefs.steady ? 0.012 : 0.008) {     // a shaky hand still counts as resting
             restPoint = pointer

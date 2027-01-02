@@ -57,7 +57,11 @@ final class MacLink: ObservableObject {
         }
     }
 
+    /// Called for everything the person does. Checks the app makes by itself don't count.
+    var onUse: (() -> Void)?
+
     func send(_ m: ClientMessage) {
+        if ![.describe, .ping, .quality, .keyframe].contains(m.kind) { onUse?() }
         #if targetEnvironment(simulator)
         if pairing == nil { pretend(m); return }
         #endif

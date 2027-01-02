@@ -55,6 +55,12 @@ struct SettingsView: View {
                     if prefs.steady {
                         dial("How long to hold a button", $prefs.steadyHold, 0...1, 0.1, "%.1f seconds")
                     }
+                    title("Rest")
+                    Toggle("Remind me to rest", isOn: $prefs.restOn)
+                    if prefs.restOn {
+                        dial("Remind me after", $prefs.restEvery, 10...120, 5, "%.0f minutes")
+                        Text("It waits until you finish what you're doing. If you stop for 5 minutes, the time starts again.")
+                    }
                     title("Safety")
                     Toggle("Ask before I click things like Send, Delete or Buy", isOn: $prefs.careful)
                     title("Pointing")
